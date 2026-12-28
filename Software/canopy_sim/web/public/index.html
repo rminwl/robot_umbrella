@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>캐노피 로봇 날씨 시뮬레이션</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": {
+        "three": "/vendor/three/build/three.module.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <div id="banner" class="banner hidden" role="alert"></div>
+  <main>
+    <section id="view-wrap">
+      <div id="view"></div>
+      <div id="hud" class="hud"></div>
+      <div id="gust" class="gust hidden">돌풍 (가상)</div>
+      <div id="compass" class="compass" title="위에서 본 바람 방향 (북쪽 위)">
+        <svg viewBox="-50 -50 100 100" width="96" height="96" aria-hidden="true">
+          <circle r="44" fill="rgba(18,24,33,.72)" stroke="#8a96a3" stroke-width="1.5"/>
+          <text y="-30" text-anchor="middle" fill="#ff6b5e" font-size="13" font-weight="700">N</text>
+          <text x="33" y="5" text-anchor="middle" fill="#c9d2dc" font-size="10">E</text>
+          <text y="40" text-anchor="middle" fill="#c9d2dc" font-size="10">S</text>
+          <text x="-33" y="5" text-anchor="middle" fill="#c9d2dc" font-size="10">W</text>
+          <g id="compass-arrow"><line y1="18" y2="-16" stroke="#4fc3f7" stroke-width="5" stroke-linecap="round"/>
+            <path d="M0,-26 L-9,-12 L9,-12 Z" fill="#4fc3f7"/></g>
+        </svg>
+        <div id="compass-text">-</div>
+      </div>
+      <div id="toast" class="toast hidden" role="status"></div>
+    </section>
+    <aside id="panel">
+      <div id="map"></div>
+      <p class="hint">지도를 클릭해 위치를 고르세요. (현재 지원: 대한민국)</p>
+
+      <section class="controls">
+        <div class="row">
+          <label for="mode">모드</label>
+          <select id="mode">
+            <option value="api">api — 실제 날씨 + 작은 변동</option>
+            <option value="random">random — 완전 무작위</option>
+            <option value="api_random">api_random — 실제 중심 큰 변동</option>
+          </select>
+        </div>
+        <div class="row" id="spread-row">
+          <label for="spread">변화 폭</label>
+          <input id="spread" type="range" min="0" max="1" step="0.05" value="0.5">
+          <output id="spread-out">0.50</output>
+        </div>
+        <div class="row">
+          <label for="seed">시드</label>
+          <input id="seed" type="number" min="0" step="1" value="1">
+          <button id="seed-rand" title="새 시드">무작위</button>
+        </div>
+        <div class="row buttons">
+          <button id="load" class="primary">날씨 불러오기</button>
+          <button id="play">정지</button>
+        </div>
+
+        <details id="manual">
+          <summary>수동 조절</summary>
+          <div class="row"><label for="m-speed">풍속</label><input id="m-speed" type="range" min="0" max="20" step="0.5" value="5"><output id="m-speed-out">5.0 m/s</output></div>
+          <div class="row"><label for="m-dir">풍향</label><input id="m-dir" type="range" min="0" max="355" step="5" value="270"><output id="m-dir-out">270°</output></div>
+          <div class="row"><label for="m-rain">강수량</label><input id="m-rain" type="range" min="0" max="50" step="0.5" value="0"><output id="m-rain-out">0.0 mm/h</output></div>
+          <div class="row buttons"><button id="m-apply">수동 값 적용</button><button id="m-clear">해제</button></div>
+          <p class="hint">수동 값은 서버에서 적용되어 "실제 날씨 아님"으로 표시됩니다.</p>
+        </details>
+
+        <details id="physics" open>
+          <summary>물리 (MuJoCo)</summary>
+          <div class="row"><label for="ctrl">제어</label>
+            <select id="ctrl">
+              <option value="rain_facing">비·해 쪽으로 기울이기</option>
+              <option value="level">수평 유지</option>
+              <option value="manual">고정 각도</option>
+            </select></div>
+          <div class="row ctrl-manual hidden"><label for="c-pitch">pitch</label><input id="c-pitch" type="range" min="-30" max="30" step="1" value="0"><output id="c-pitch-out">0°</output></div>
+          <div class="row ctrl-manual hidden"><label for="c-roll">roll</label><input id="c-roll" type="range" min="-30" max="30" step="1" value="0"><output id="c-roll-out">0°</output></div>
+          <div class="row"><label for="tilt-motor">기울기 모터</label>
+            <select id="tilt-motor">
+              <option value="RDS51150">RDS51150 (후보, 사양 미확인)</option>
+              <option value="RDS5160">RDS5160 (후보, 사양 미확인)</option>
+              <option value="RDS3235">RDS3235 (사양 확인)</option>
+            </select></div>
+          <div class="row"><label for="sim-dur">길이</label><input id="sim-dur" type="range" min="10" max="120" step="10" value="60"><output id="sim-dur-out">60 s</output></div>
+          <div class="row"><label for="sim-on">물리 사용</label><input id="sim-on" type="checkbox" checked><button id="sim-run">물리 다시 계산</button></div>
+        </details>
+
+        <details id="quality">
+          <summary>화질 (빗줄기 수)</summary>
+          <div class="row"><label for="q-max">최대 빗줄기</label><input id="q-max" type="range" min="0" max="40000" step="1000" value="12000"><output id="q-max-out">12000</output></div>
+          <div class="row"><label for="q-auto">자동 조절</label><input id="q-auto" type="checkbox" checked><span class="hint">FPS 45 아래면 줄임</span></div>
+        </details>
+      </section>
+
+      <h2>물리 결과</h2>
+      <div id="sim-status" class="hint">-</div>
+      <table id="simtab"><tbody></tbody></table>
+      <div id="sim-events" class="notes"></div>
+      <h2>날씨 정보</h2>
+      <div id="source" class="source"></div>
+      <table id="wx"><tbody></tbody></table>
+      <h2>물리용 값 (실제 단위)</h2>
+      <table id="phys"><tbody></tbody></table>
+      <h2>화면용 값 (0~1)</h2>
+      <table id="disp"><tbody></tbody></table>
+      <div id="notes" class="notes"></div>
+    </aside>
+  </main>
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

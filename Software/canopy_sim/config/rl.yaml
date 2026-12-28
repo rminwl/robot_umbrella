@@ -1,0 +1,73 @@
+# 6단계: 학습 환경·센서·보상 설정. ★ 별도 표시가 없으면 전부 가정값 (docs/assumptions.md A55~)
+
+env:
+  policy_dt_s: 0.1                 # 정책(제어기) 주기 10 Hz. 물리 제어 50 Hz에서 같은 명령 유지
+  episode_s: 60.0                  # 에피소드 길이
+  location: [37.5665, 126.9780]    # random 모드 날씨의 위치 (태양 계산용)
+  train_seed_max: 1000000000       # 학습용 날씨 시드 범위 [0, 이 값)
+  eval_seed_base: 2000000000       # 평가용 random 시드는 여기부터 → 학습과 겹치지 않음
+  person_dist_range_m: [0.70, 0.95]  # 사람 위치: 로봇 중심에서 이 거리, 방향은 무작위
+  robot_random_yaw: true
+  action:
+    tilt_max_deg: 30.0
+    v_max_ms: 0.4                  # 가정: 로봇 최대 속도 (바퀴 무부하 속도 0.95 m/s보다 낮게)
+    yaw_rate_max: 1.0              # [rad/s]
+
+sensors:                           # 잡음 표준편차, 지연 [s] (지연은 정책 주기 단위로 반올림)
+  wind:   {noise_abs: 0.3, noise_rel: 0.10, delay_s: 0.3}    # 로봇 위 풍속계 (캐노피 높이)
+  rain:   {noise_rel: 0.20, delay_s: 1.0}                    # 강우 센서: 강수량만 앎. 낙하 속도는 모름
+  sun:    {irr_noise_rel: 0.10, delay_s: 0.0}                # 해 방향은 시각·위치로 계산(잡음 없음), 일사량은 조도 센서
+  person: {noise_m: 0.03, delay_s: 0.1}                      # 사람 관절 위치 (카메라 자세 추정 가정)
+  joint:  {noise_deg: 0.2}                                   # 캐노피 관절 엔코더
+  imu:    {noise_deg: 0.5, gyro_noise: 0.02}                 # 베이스 기울기·회전 속도
+  odom:   {noise_ms: 0.02}                                   # 바퀴 회전으로 잰 속도
+  torque: {noise_rel: 0.10}                                  # 모터 전류로 추정한 토크
+
+safety:
+  shield: true                     # 안전 필터: 모든 제어기(기준·PPO)에 똑같이 적용
+  predict_s: 0.5                   # 이만큼 뒤 위치를 예측해 안전거리 안으로 들어가면 속도를 0으로
+  margin_m: 0.05                   # 안전거리(robot.yaml safety 0.20 m) + 여유
+  retreat_ms: 0.30
+  retreat_yaw: 0.6                 # 이미 안전거리 안이면 이 앞뒤·회전 속도 후보 중 가장 멀어지는 쪽으로 물러남
+  retreat_horizon_s: 4.0           # 물러날 방향은 이 시간 뒤 거리로 고름 (predict_s 안에 가까워지는 후보는 제외)
+  low_z_m: 0.60                    # 이보다 낮은 관절은 베이스·바퀴 사각형과, 높은 관절은 기둥과 거리를 잰다
+  # 사람 관절을 원(수평)으로 보고 거리 계산: 관절별 반지름 [m]
+  joint_radius: {head: 0.11, neck: 0.15, shoulder: 0.05, elbow: 0.05, wrist: 0.05, hip: 0.08, knee: 0.07, ankle: 0.06}
+
+reward:
+  cover: 1.0                       # 비가 오면 '비를 막은 비율', 해가 강하면 '햇빛 가린 비율 × 세기'
+  sun_irr_min: 100.0               # 이보다 약한 햇빛은 가릴 필요 없다고 봄 [W/m²]
+  sun_irr_full: 600.0
+  tip: -50.0                       # 넘어지면 (에피소드 끝)
+  safety: -1.0                     # 안전거리 미달 1 step마다
+  torque_sat: -0.5                 # 기울기 모터 토크 한계 시간 비율
+  hold_fail: -1.0                  # 버티지 못함 시간 비율
+  base_tilt_deg_free: 3.0          # 베이스가 이보다 많이 기울면
+  base_tilt_per_deg: -0.05
+  energy_per_j: -0.005
+  far_gap_m: 0.6                   # 사람과 표면 거리가 이보다 멀면
+  far_per_m: -0.2
+  action_change: -0.02
+
+ppo:                               # SB3 PPO
+  n_envs: 6
+  n_steps: 1024                    # 환경 하나당 → 한 번 모으는 양 6144
+  batch_size: 256
+  n_epochs: 10
+  learning_rate: 0.0003
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  net_arch: [256, 256]
+  total_timesteps: 3000000         # 본 학습 목표 (사용자 확인 후 실행)
+
+# 학습 변형 (train.py --profile 이름). 위 설정 위에 덮어씀
+profiles:
+  residual:                        # ① 기준 제어기 행동 + scale × PPO 보정. 관측에 기준 행동 4개 추가
+    env: {residual: true, residual_scale: 0.3}
+    ppo: {log_std_init: -1.0}
+  v2:                              # ② 넘어짐 감점 강화 + 허용 기울기 관측 + 안전 필터가 허용각 넘는 기울기를 자름
+    reward: {tip: -200.0}
+    env: {tilt_risk_obs: true}
+    safety: {tilt_clip: true}

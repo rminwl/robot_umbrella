@@ -1,0 +1,16 @@
+# 비밀 정보: 기상청 인증키는 환경변수 KMA_SERVICE_KEY로만 받는다
+.env
+.env.*
+*.key
+secrets/
+
+# 환경
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+web/node_modules/
+
+# 결과물
+outputs/
+*.egg-info/

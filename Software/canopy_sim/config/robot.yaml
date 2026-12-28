@@ -1,0 +1,83 @@
+# 로봇·사람 치수, 무게, 모터, 공기력 설정.
+# ★ 별도 표시가 없으면 전부 가정값 (설계 확정 전). 근거와 상태는 docs/assumptions.md 참고.
+
+robot:
+  position_xy: [0.0, 0.0]          # 가정
+  base:   {length: 0.60, width: 0.50, height: 0.25, ground_clearance: 0.05, mass: 8.0}   # 가정 [m, kg] (배터리·전장 포함)
+  wheels: {radius: 0.10, width: 0.05, mass: 0.3, x_offset: 0.20, friction: 0.9}          # 가정, 4개 (좌우 2쌍 스키드 조향)
+  pole:   {height: 2.00, radius: 0.03, mass: 1.5}                                         # 가정, 베이스 위 기둥
+  canopy: {length: 1.60, width: 1.20, thickness: 0.02, mass: 1.5}                         # 가정, 직사각형 (몸체 x 방향 길이)
+  canopy_tilt_limit_deg: 30.0      # 가정, 2축 기울기 한계
+  gimbal:
+    pivot_below_canopy: 0.05       # 가정: 회전축이 판 중심보다 이만큼 아래 [m]
+    order: [pitch, roll]           # 기둥 → pitch(몸체 y축 둘레) → roll(pitch 뒤 x축 둘레) → 캐노피
+    armature: 0.02                 # 가정: 감속기 때문에 커지는 회전 관성 [kg·m²]
+    damping: 0.05                  # 가정 [N·m·s/rad]
+    hard_stop_margin_deg: 5.0      # 가정: 기계적 멈춤은 기울기 한계보다 5° 바깥 (한계 각도에서는 모터가 하중을 받음)
+  tip_angle_deg: 45.0              # 가정: 베이스가 이 각도 이상 기울면 '넘어짐'
+  lift_warn_s: 0.2                 # 가정: 한쪽 바퀴가 이 시간 이상 땅에서 뜨면 '들림' 기록
+
+# 모터. tilt(캐노피 2축)와 wheel(바퀴 4개)에 어떤 모델을 쓸지 고른다.
+# 사용자 결정(2026-12-28): 기울기는 '두 번째 모터', 바퀴는 RDS3235. 두 번째 모터 모델은 아직 미정 → 후보 중 기본값 사용.
+motor_assignment:
+  tilt: RDS51150                   # ★ 미정. 후보: RDS5160, RDS51150 (RDS3235로도 비교 가능)
+  wheel: RDS3235
+  tilt_gear_ratio: 1.0             # 가정: 서보 출력축 직결 (추가 감속 없음)
+  wheel_gear_ratio: 1.0            # 가정: 직결. RDS3235는 270° 서보라 무한 회전 개조가 필요 (확인 안 됨)
+
+motors:
+  RDS3235:
+    source: "DSSERVO DS3235 데이터시트(DS3235-270_datasheet.pdf) — 확인"
+    voltage_v: 7.4
+    stall_torque_kgcm: 35          # 확인 (5V 29, 6V 32, 7.4V 35)
+    no_load_s_per_60deg: 0.11      # 확인 (5V 0.13, 6V 0.12, 7.4V 0.11)
+    stall_current_a: 2.3           # 확인
+    idle_current_a: 0.005          # 확인 (5 mA)
+    verified: true
+  RDS5160:
+    source: "판매처 페이지(aifitlab) 요약 — 전압별 값 대응은 열 순서로 추정"
+    voltage_v: 7.4
+    stall_torque_kgcm: 65          # 6V 58 / 7.4V 65 / 8.4V 70 (판매처)
+    no_load_s_per_60deg: 0.15      # 6V 0.17 / 7.4V 0.15 / 8.4V 0.13 (판매처)
+    stall_current_a: 5.4
+    idle_current_a: 0.005
+    verified: false
+  RDS51150:
+    source: "판매처 목록(검색 결과) — 공식 데이터시트 확인 못 함"
+    voltage_v: 12.0
+    stall_torque_kgcm: 165         # 10V 150 / 12V 165 / 12.6V 173 (판매처)
+    no_load_s_per_60deg: 0.21      # 10V 0.24 / 12V 0.21 / 12.6V 0.19 (판매처)
+    stall_current_a: null          # 확인 못 함 → 에너지 추정에서 제외하고 기계 일만 씀
+    idle_current_a: null
+    verified: false
+
+servo_model:                       # 서보 내부 동작 모델 (가정)
+  command_delay_s: 0.02            # 가정: PWM 50 Hz 한 주기만큼 명령 지연
+  full_torque_error_deg: 5.0       # 가정: 목표와 5° 이상 차이 나면 최대 토크
+  damping_ratio: 0.7               # 가정
+  wheel_full_torque_error_rad_s: 1.0   # 가정: 바퀴 속도 오차 1 rad/s면 최대 토크
+  hold_fail_error_deg: 2.0         # 가정: 토크 한계에 걸린 채 목표와 2° 이상 벌어지면 '버티지 못함'
+  tilt_cmd_rate_deg_s: 60.0        # 가정: 캐노피 목표각 변화 속도 제한 (서보 무부하 속도보다 느리게)
+
+aero:                              # F = 0.5 ρ Cd A |v_rel| v_rel (MuJoCo 자체 바람·유체 힘은 끔)
+  canopy_cd: 1.2                   # 가정: 평판 수직 흐름 Cd≈1.1~1.3 범위의 중간
+  pole_cd: 1.2                     # 가정: 원기둥 (Re~1e4)
+  base_cd: 1.05                    # 가정: 직육면체
+  # 압력 중심: 판 중심에서 바람이 들어오는 쪽 가장자리 방향으로 cp_max_frac·코드 × cos(받음각)만큼 이동.
+  # 받음각 0°(판과 나란한 흐름)에서 1/4 코드, 90°(정면)에서 판 중심. 두 끝은 알려진 값, 사이는 가정(보간)
+  cp_max_frac: 0.25
+  lift: false                      # 양력은 계산하지 않음 (요청된 항력 식만 사용) — 한계로 기록
+
+safety:
+  min_person_distance_m: 0.20      # 가정: 로봇(베이스·바퀴) 표면과 사람 몸 표면 사이 최소 거리
+
+sim:
+  timestep_s: 0.002
+  control_dt_s: 0.02               # 제어·공기력 갱신 주기 (50 Hz)
+  exposure_dt_s: 0.1               # 젖음·그늘 계산 주기 (10 Hz)
+  person_points: 400               # 사람 표면 표본점 수
+
+person:
+  position_xy: [0.70, 0.0]         # 가정, 로봇 옆에 서 있음
+  height: 1.70                     # 가정 [m]
+  shoulder_width: 0.45             # 가정

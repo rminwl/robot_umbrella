@@ -1,0 +1,37 @@
+# 7단계: 실제 사람 관절 입력. ★ 카메라 위치·처리 기준은 전부 가정값 (docs/assumptions.md A63~)
+# ROS 2는 쓰지 않는다. 입력은 파일(JSONL) 또는 이 컴퓨터 안의 UDP(127.0.0.1)만.
+
+pose_input:
+  source: fake                       # fake | jsonl | udp
+  udp: {host: 127.0.0.1, port: 47800}   # 이 컴퓨터 안에서만 받음
+  jsonl: {path: null}
+  # 입력 좌표계 → 로봇 몸체 좌표계 (카메라가 로봇에 붙어 있다고 가정)
+  camera_on_robot:
+    xyz_m: [0.25, 0.0, 0.40]         # 가정: 베이스 앞쪽 위
+    rpy_deg: [0.0, 0.0, 0.0]         # 가정: 앞을 봄. 입력 좌표계 축 = 몸체 축 (x 앞, y 왼쪽, z 위)
+  name_map: ours                     # ours | mediapipe
+  timeout_s: 0.5                     # 이보다 오래된 자료면 '사람 정보 없음' → 로봇 정지·캐노피 수평
+  hold_missing_s: 0.3                # 빠진 관절은 이 시간 동안 마지막 값으로 채움
+  max_joint_speed_ms: 4.0            # 관절이 이보다 빨리 움직인 것으로 나오면 그 프레임 버림 (튐 제거)
+  jump_tol_m: 0.10
+  smooth_alpha: 0.6                  # 지수 평활 (1 = 평활 없음)
+  required: [neck, hip_l, hip_r, knee_l, knee_r, ankle_l, ankle_r]   # 이것이 없으면 무효 (안전 필터에 필요)
+  z_range_m: [-0.2, 2.4]             # 바닥 기준 높이가 이 범위를 벗어난 관절은 버림
+
+mediapipe_map:                       # MediaPipe Pose 이름 → 우리 이름 (neck은 두 어깨 중간으로 만듦, head는 코)
+  nose: head
+  left_shoulder: shoulder_l
+  right_shoulder: shoulder_r
+  left_elbow: elbow_l
+  right_elbow: elbow_r
+  left_wrist: wrist_l
+  right_wrist: wrist_r
+  left_hip: hip_l
+  right_hip: hip_r
+  left_knee: knee_l
+  right_knee: knee_r
+  left_ankle: ankle_l
+  right_ankle: ankle_r
+
+command_output:
+  sink: dry_run                      # dry_run만 있음. 실물 모터로 보내는 기능은 만들지 않음 (지시 사항)

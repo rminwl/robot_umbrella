@@ -1,0 +1,39 @@
+# 지원 지역과 담당 날씨 Provider.
+# 새 지역(예: 일본) 추가: providers에 새 Provider 클래스(import 경로)를 적고, regions에 다각형을 추가한다. 다른 코드는 고치지 않는다.
+
+providers:
+  kma:
+    class: canopy.weather.kma.KmaProvider
+    options:
+      base_url: https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0
+      key_env: KMA_SERVICE_KEY      # 인증키는 이 환경변수에서만 읽는다. 여기에 키를 쓰지 말 것
+      timeout_s: 8
+      back_steps: 3                 # 최신 자료가 없으면 이전 발표 시각으로 몇 번까지 다시 조회할지
+      ncst_ready_minute: 10         # 가정: 초단기실황 정시 자료는 매시 10분 이후 조회 (미확인, assumptions.md)
+      fcst_ready_minute: 45         # 가정: 초단기예보 30분 발표 자료는 매시 45분 이후 조회 (미확인)
+      sky_cloud_cover:              # SKY 코드 -> 구름양 0~1 (구간 대표값, 추정)
+        1: 0.25                     # 맑음 (0~5할)
+        3: 0.70                     # 구름많음 (6~8할)
+        4: 0.95                     # 흐림 (9~10할)
+  preset:
+    class: canopy.weather.preset.PresetProvider
+    options:
+      default: clear
+  random:                           # API 없이 무작위 날씨 (설정: weather.yaml generation). 실행 모드 random에서 사용
+    class: canopy.weather.random_provider.RandomProvider
+    options: {}
+
+regions:
+  - id: KR
+    name: 대한민국
+    timezone: Asia/Seoul
+    provider: kma
+    fallback: preset
+    # [위도, 경도]. 대략적인 경계(가정) — 해안 근처 바다 포함, 북한·대마도 제외
+    polygons:
+      - [[38.05, 124.55], [38.05, 124.95], [37.72, 125.65], [37.81, 126.15], [37.79, 126.60],
+         [37.93, 126.68], [38.10, 127.05], [38.30, 127.55], [38.32, 128.10], [38.62, 128.32],
+         [38.62, 128.60], [37.50, 129.60], [36.00, 129.80], [35.10, 129.30], [34.75, 128.85],
+         [34.20, 127.80], [33.80, 127.10], [33.05, 127.05], [33.05, 126.05], [33.80, 125.80],
+         [34.00, 124.95], [35.00, 124.90], [36.50, 125.40], [37.40, 124.50]]
+      - [[37.65, 130.70], [37.65, 132.00], [37.10, 132.00], [37.10, 130.70]]   # 울릉도·독도

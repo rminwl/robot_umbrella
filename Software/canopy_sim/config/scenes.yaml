@@ -1,0 +1,10 @@
+# 장면 목록. 새 장면(공원, 건물 등)은 Scene을 상속한 클래스를 만들고 여기에 등록한다.
+default: flat
+scenes:
+  flat:
+    class: canopy.scenes.flat.FlatScene
+    options: {size_m: 40.0}
+  # park:      (자리만 남김, 아직 만들지 않음)
+  #   class: canopy.scenes.park.ParkScene
+  # building:  (자리만 남김, 아직 만들지 않음)
+  #   class: canopy.scenes.building.BuildingScene
