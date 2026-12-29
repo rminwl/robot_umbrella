@@ -23,8 +23,9 @@
 | 7 | 실제 사람 관절 입력 인터페이스 (가짜 자료로 시험) | 완료 | [`pose_input.md`](docs/pose_input.md) |
 | 8 | 사람 자세(앉기·눕기) 대응, RGB + ToF 관절 입력 (센서는 흉내) | 시뮬레이션만 | [`posture.md`](docs/posture.md) |
 | 9 | 로봇 구조 재설계(메카넘 베이스, 앞으로 낸 캐노피)와 실물 모터 재생 | 시뮬레이션만, 실물 미시험 | [`hardware_design.md`](docs/hardware_design.md) |
+| 10 | 사람 추종 + 장애물 회피 (UWB 태그 + 2D LiDAR) | 시뮬레이션만, 실물 미시험 | [`follow.md`](docs/follow.md) |
 
-시험: `pytest` 276개 통과 (2026-12-29).
+시험: `pytest` 310개 통과 (2026-12-29).
 
 ## 주요 결과
 
@@ -138,6 +139,14 @@ ROS 2는 쓰지 않습니다. 이 도구는 실물 모터로 아무것도 보내
 .\.venv\Scripts\python.exe -m canopy.hardware.play --posture lie --seed 7
 ```
 
+### 사람 추종 + 장애물 회피 (10단계)
+
+```powershell
+.\.venv\Scripts\python.exe -m canopy.follow.evaluate      # 시나리오 A~D, 속도 측정, GIF → outputs/follow/
+```
+
+설명과 결과: [`docs/follow.md`](docs/follow.md)
+
 ## 폴더 구조
 
 ```
@@ -150,6 +159,7 @@ src/canopy/
   control/       기준 제어기, 안전 필터
   rl/            Gymnasium 환경, PPO 학습·평가
   sensors/       센서 잡음·지연 모델, 사람 관절 입력
+  follow/        사람 추종, 장애물 구분·회피 (제어 부분은 MuJoCo 없이 동작)
   hardware/      가상 로봇의 움직임 → 실물 모터 명령
   server/        FastAPI 서버
 web/public/      3D 화면 (index.html, main.js, scene3d.js) — 보여주기만 함

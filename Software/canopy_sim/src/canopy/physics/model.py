@@ -1,7 +1,7 @@
 """config/robot.yaml → MuJoCo MJCF 문자열.
 
 좌표: 세계 x 동, y 북, z 위. 로봇 몸체 x가 앞(처음엔 동쪽).
-geom group: 0 바닥, 1 로봇(비·햇빛을 가리는 물체), 2 사람(충돌 없음, 표시·광선 표본용).
+geom group: 0 바닥, 1 로봇(비·햇빛을 가리는 물체), 2 사람(충돌 없음, 표시·광선 표본용), 3 고정 장애물, 4 다른 보행자.
 MuJoCo 자체 바람·유체 힘은 끈다: density=0, viscosity=0, wind=0 (공기력은 aero.py에서 직접 넣음).
 """
 from __future__ import annotations
@@ -69,11 +69,39 @@ def robot_config(variant: str | None = None) -> dict:
     return cfg
 
 
+def mecanum_wheel_speeds(geo, radius: float, vx, vy, w) -> np.ndarray:
+    """몸체 속도 → 바퀴 각속도 [rad/s] (앞왼, 앞오, 뒤왼, 뒤오)."""
+    k = (geo.wheel_x + geo.wheel_y) * w
+    return np.stack([vx - vy - k, vx + vy + k, vx + vy - k, vx - vy + k], -1) / radius
+
+
 def _f(*v) -> str:
     return " ".join(f"{x:.6g}" for x in v)
 
 
-def build_mjcf(cfg: dict | None = None) -> str:
+OBSTACLE_GROUP, PEDESTRIAN_GROUP = 3, 4
+
+
+def _obstacle_xml(o: dict, height: float) -> str:
+    """Scene.obstacles() 항목 하나 → MJCF. box·cylinder는 로봇과 충돌하고, pedestrian은 사람 모형처럼 충돌 없이 움직인다."""
+    x, y = o["pos"]
+    if o["type"] == "box":
+        l, w, h = o["size"]
+        return (f'<geom name="{o["name"]}" type="box" pos="{_f(x, y, h / 2)}" size="{_f(l / 2, w / 2, h / 2)}" '
+                f'euler="0 0 {o.get("yaw_deg", 0.0)}" group="{OBSTACLE_GROUP}" rgba="0.6 0.4 0.2 1"/>')
+    if o["type"] == "cylinder":
+        return (f'<geom name="{o["name"]}" type="cylinder" pos="{_f(x, y, o["height"] / 2)}" size="{_f(o["radius"], o["height"] / 2)}" '
+                f'group="{OBSTACLE_GROUP}" rgba="0.6 0.4 0.2 1"/>')
+    if o["type"] == "pedestrian":
+        g = "".join(f'<geom name="{o["name"]}_{s.name}" type="{"sphere" if s.b is None else "capsule"}" '
+                    + (f'pos="{_f(*s.a)}" ' if s.b is None else f'fromto="{_f(*s.a, *s.b)}" ')
+                    + f'size="{s.radius:.4f}" contype="0" conaffinity="0" group="{PEDESTRIAN_GROUP}" mass="0.001"/>'
+                    for s in segments_from_joints(joints_local(height), height))
+        return f'<body name="{o["name"]}" mocap="true" pos="{_f(x, y, 0)}">{g}</body>'
+    raise ValueError(f"알 수 없는 장애물 종류: {o['type']}")
+
+
+def build_mjcf(cfg: dict | None = None, obstacles: list[dict] | None = None) -> str:
     cfg = cfg or load_yaml("robot.yaml")
     r, p, sim = cfg["robot"], cfg["person"], cfg["sim"]
     b, w, pole, can, gim = r["base"], r["wheels"], r["pole"], r["canopy"], r["gimbal"]
@@ -153,7 +181,7 @@ def build_mjcf(cfg: dict | None = None) -> str:
     <body name="person" mocap="true" pos="{_f(px, py, 0)}">
       {chr(10).join(pg)}
       {psites}
-    </body>
+    </body>{"".join(_obstacle_xml(o, p["height"]) for o in obstacles or [])}
   </worldbody>
   <actuator>
     {''.join(f'<general name="{n}" joint="{n}" gaintype="fixed" biastype="affine" gainprm="1" biasprm="0 -1 0" forcerange="-1 1"/>' for n in TILT_JOINTS)}

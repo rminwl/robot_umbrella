@@ -1,0 +1,130 @@
+# 사람 추종 + 장애물 회피 (src/canopy/follow). ★ 별도 표시가 없으면 전부 가정값.
+# 로봇 치수·바퀴·모터·최소 거리(0.20 m)는 여기 적지 않고 robot.yaml에서, 안전 필터 설정은 rl.yaml(safety)에서 읽는다.
+
+control_dt_s: 0.1                    # 제어 주기 = LiDAR 한 바퀴
+
+lidar:                               # SLAMTEC RPLIDAR C1 (제품 사양: slamtec.com/en/C1/Spec)
+  step_deg: 0.72                     # 사양
+  rate_hz: 10.0                      # 사양 (대표값)
+  range_min_m: 0.05                  # 사양
+  range_max_m: 12.0                  # 사양 (반사율 70 %)
+  clockwise: true                    # 각도가 시계 방향으로 커짐 (사양 페이지에는 방향이 없음 → 실물 확인 필요)
+  mount_xyz_m: [0.30, 0.0, 0.35]     # 가정: 베이스 앞쪽 위
+  self_margin_m: 0.03                # 베이스·바퀴 사각형 + 이만큼 안에 찍힌 점은 로봇 자신
+  sim:                               # 시뮬레이션에서만 쓰는 값
+    person_range_max_m: 6.0          # 어두운 옷 (사양의 반사율 10 % 거리)
+    noise_sd_m: 0.015                # ±0.03 m를 2시그마로 봄
+    resolution_m: 0.015              # 사양
+    drop_prob: 0.02
+    tilt_max_deg: 1.5                # 사양 0~1.5도. 시드마다 무작위
+
+uwb:
+  rate_hz: 10.0
+  anchors_xyz_m: [[0.35, 0.30, 0.30], [0.35, -0.30, 0.30], [-0.35, 0.0, 0.30]]   # 베이스 위, 삼각형 배치
+  tag_height_m: 1.00                 # 허리
+  range_sd_m: 0.10
+  sim:
+    outlier_prob: 0.03               # 튀는 값: 거리가 길게 나옴
+    outlier_m: [0.4, 2.0]
+    range_drop_prob: 0.03            # 앵커 하나만 빠짐
+    frame_drop_prob: 0.02            # 세 거리 모두 빠짐
+    tag_offset_m: 0.12               # 태그는 몸 중심이 아니라 허리 옆 (방향은 시드마다 무작위)
+
+odometry:                            # 로봇 자신의 이동 추정. 추가 센서 없이 보낸 속도 명령으로 계산
+  delay_s: 0.03                      # 명령 → 움직이기 시작 (물리 모델에서 측정)
+  tau_s: 0.05                        # 응답 시간 상수 (물리 모델에서 측정)
+
+cluster:
+  gap_base_m: 0.05                   # 이웃 점 사이가 gap_base + gap_per_step × (점 간격)보다 멀면 다른 물체
+  gap_per_step: 1.5
+  gap_max_m: 0.13                    # Leigh 2015의 고정 묶음 거리
+
+leg:
+  radius_m: 0.05
+  width_m: [0.02, 0.17]              # 다리 하나로 볼 수 있는 폭
+  merged_width_m: 0.34               # 두 다리가 한 덩어리로 보일 때 최대 폭
+  fit_rms_m: 0.03                    # 반지름을 고정한 원과의 오차
+  shape_trust_m: 2.5                 # 이보다 멀면 모양을 믿지 않고 태그와 움직임을 우선
+  min_points: 3                      # 가까울 때 (멀면 2)
+
+track:
+  gate_m: 0.25                       # 다음 프레임에서 같은 물체로 볼 거리
+  static_gate_m: 0.12
+  accel_sd: 4.0                      # 다리 등속 모델의 공정 잡음 [m/s²]
+  meas_sd_m: 0.03
+  max_width_m: 0.60                  # 이보다 큰 덩어리는 추적하지 않고 바로 장애물
+  lost_s: 0.5
+  static_window_s: 2.0               # 이 시간 동안
+  static_move_m: 0.10                # 이만큼도 안 움직이면 '고정 물체'로 확정
+  static_release_m: 0.25
+  static_memory_s: 10.0              # 가려져도 고정 물체를 기억하는 시간
+
+target:
+  accel_sd: 1.3                      # 사람 등속 모델의 공정 잡음 [m/s²]
+  leg_sd_m: 0.04                     # 두 다리 중간점
+  single_leg_sd_m: 0.12
+  uwb_sd_m: 0.14                     # 센서 잡음 + 태그가 몸 중심에서 벗어난 만큼
+  uwb_gate_sigma: 3.0
+  init_frames: 5                     # 시작 위치 = 이 프레임 수의 거리 중앙값
+  gate_m: 0.22                       # 다리로 인정하는 거리(몸 중심에서) = gate + gate_per_ms × 속도
+  gate_per_ms: 0.12
+  gate_max_m: 0.36
+  pair_sep_m: [0.08, 0.60]
+  bias_alpha: 0.15                   # 태그 거리와의 평균 차이를 구하는 지수 평균
+  bias_ok_m: 0.13                    # 이보다 작아야 태그와 일치
+  bias_pair_ok_m: 0.18               # 경쟁 후보가 없는 다리 한 쌍일 때의 한계
+  bias_bad_m: 0.25                   # 이보다 크면 TARGET 취소
+  bias_margin_m: 0.05                # 다른 후보보다 이만큼 더 맞아야 확정
+  confirm_frames: 5
+  join_frames: 3
+  min_age_frames: 6
+  legs_lost_s: 1.0
+
+other_person:
+  move_m: 0.40                       # 2초 안에 이만큼 움직인 다리 모양 (Leigh 2015는 0.5 m)
+  window_s: 2.0
+  pair_max_m: 0.60
+  accel_sd: 1.5                      # 새로 본 사람의 속도를 빨리 맞추도록 크게
+  memory_s: 2.0                      # 가려져도(기둥 뒤 등) 같은 속도로 걷는다고 보고 기억하는 시간
+  shape_min: 0.5
+  init_speed_max_ms: 1.0             # 처음 본 사람의 시작 속도 한계
+  body_sep_m: 0.35                   # 두 사람의 몸 중심은 이보다 가까울 수 없음
+  reclaim_frames: 10                 # 이만큼 이어지면 따라가는 사람의 다리로 되돌림
+
+map:                                 # 로봇 주변 장애물 기억 (전역 지도 아님)
+  cell_m: 0.05
+  radius_m: 3.0
+  memory_s: 3.0
+
+goal:
+  standoff_m: 0.80                   # 로봇 중심에서 사람까지 (서 있을 때)
+  standoff_per_ms: 0.20              # 걸을 때 뒤로 뻗는 다리만큼 더 띄움
+  stride_coef: 0.39                  # 보폭 ≈ sqrt(coef × 속도)
+
+planner:
+  horizon_s: 3.0                     # 움직이는 사람과의 충돌 검사
+  horizon_static_s: 2.0              # 고정 장애물과의 충돌 검사
+  horizon_track_s: 1.0               # 추종 점수
+  step_s: 0.25
+  evade_s: 1.25                      # 여유 거리를 지킬 수 없을 때, 이 시간 안에 부딪히지 않고 멀어지는 후보로 비켜남
+  accel_ms2: 1.0
+  brake_ms2: 2.0
+  yaw_accel: 2.0
+  yaw_rate_max: 0.8
+  wheel_speed_frac: 0.94             # 무부하 속도의 이만큼까지 (측정한 최고 속도 0.68 m/s)
+  obstacle_clear_m: 0.10             # 이보다 가까워지는 후보는 제외
+  person_clear_extra_m: 0.05         # 사람은 robot.yaml의 0.20 m + 이만큼
+  target_clear_extra_m: 0.12         # 따라가는 사람은 0.20 m + 이만큼 (추정 오차 몫)
+  soft_clear_m: 0.20                 # 이 안에서는 점수로 불이익
+  final_clear_m: 0.04                # 마지막 검사: 고정 장애물
+  kp: 1.2
+  w_long: 4.0
+  w_lat: 0.8
+  w_clear: 0.08
+  w_align: 0.50                      # 걷는 사람의 바로 뒤에 서려는 정도
+  w_smooth: 0.05
+  w_yaw: 0.03
+
+state:
+  lost_after_s: 1.0
+  lost_decel_ms2: 0.6

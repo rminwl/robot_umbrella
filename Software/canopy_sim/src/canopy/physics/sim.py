@@ -16,15 +16,27 @@ from ..config import load_yaml
 from ..mapping.convert import MappingParams, effective_precip, to_physics
 from . import aero
 from .exposure import ExposureTracker
-from .model import TILT_JOINTS, WHEEL_JOINTS, build_mjcf, geometry
+from .model import TILT_JOINTS, WHEEL_JOINTS, build_mjcf, geometry, mecanum_wheel_speeds
 from .motors import MotorSpec, make_group
 from .person import SEGMENTS_REF, joints_local, sample_surface, segments_from_joints
 
 
-def mecanum_wheel_speeds(geo, radius: float, vx, vy, w) -> np.ndarray:
-    """몸체 속도 → 바퀴 각속도 [rad/s] (앞왼, 앞오, 뒤왼, 뒤오)."""
-    k = (geo.wheel_x + geo.wheel_y) * w
-    return np.stack([vx - vy - k, vx + vy + k, vx + vy - k, vx - vy + k], -1) / radius
+def pose_segments(m, segs, prefix: str) -> None:
+    """사람 모형(캡슐·구)의 geom을 새 자세로 옮긴다. prefix: 'p_'(태그를 가진 사람) 또는 '보행자이름_'."""
+    for s in segs:
+        g = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, prefix + s.name)
+        m.geom_sameframe[g] = 0
+        if s.b is None:
+            m.geom_pos[g] = s.a
+            continue
+        m.geom_pos[g] = 0.5 * (s.a + s.b)
+        half = 0.5 * float(np.linalg.norm(s.b - s.a))
+        m.geom_size[g, 1] = half
+        m.geom_rbound[g] = half + s.radius
+        m.geom_aabb[g] = [0, 0, 0, s.radius, s.radius, half + s.radius]
+        q = np.zeros(4)
+        mujoco.mju_quatZ2Vec(q, (s.b - s.a) / (2 * half))
+        m.geom_quat[g] = q
 
 
 _PERSON_ARRAYS = ("geom_pos", "geom_quat", "geom_size", "geom_rbound", "geom_aabb", "geom_sameframe", "site_pos", "site_sameframe")
@@ -72,11 +84,12 @@ class WeatherInput:
 
 class CanopySim:
     def __init__(self, cfg: dict | None = None, tilt_motor: str | None = None, wheel_motor: str | None = None,
-                 exposure: bool = True, keep_log: bool = True):
+                 exposure: bool = True, keep_log: bool = True, obstacles: list[dict] | None = None):
+        """obstacles: Scene.obstacles() 목록 (없으면 기존과 같은 빈 평지)."""
         self.keep_log = keep_log      # False면 기록 dict를 만들지 않음 (학습 속도용)
         self.cfg = cfg or load_yaml("robot.yaml")
         c = self.cfg
-        self.model = mujoco.MjModel.from_xml_string(build_mjcf(c))
+        self.model = mujoco.MjModel.from_xml_string(build_mjcf(c, obstacles))
         self.data = mujoco.MjData(self.model)
         m = self.model
         self.geo = geometry(c)
@@ -193,20 +206,7 @@ class CanopySim:
         """사람 자세를 바꾼다 (사람 좌표의 관절). 쌓인 젖음 양은 표면점을 따라 유지된다."""
         m, h = self.model, self.cfg["person"]["height"]
         segs = segments_from_joints(joints, h)
-        for s in segs:
-            g = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, "p_" + s.name)
-            m.geom_sameframe[g] = 0
-            if s.b is None:
-                m.geom_pos[g] = s.a
-                continue
-            m.geom_pos[g] = 0.5 * (s.a + s.b)
-            half = 0.5 * float(np.linalg.norm(s.b - s.a))
-            m.geom_size[g, 1] = half
-            m.geom_rbound[g] = half + s.radius
-            m.geom_aabb[g] = [0, 0, 0, s.radius, s.radius, half + s.radius]
-            q = np.zeros(4)
-            mujoco.mju_quatZ2Vec(q, (s.b - s.a) / (2 * half))
-            m.geom_quat[g] = q
+        pose_segments(m, segs, "p_")
         for n, i in self.site_ids.items():
             m.site_sameframe[i] = 0
             m.site_pos[i] = joints[n]
