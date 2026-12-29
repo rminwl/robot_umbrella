@@ -47,8 +47,8 @@ def test_robot_layout_is_marked_assumed():
     r = robot_layout()
     assert r["assumed"] is True
     rb = r["robot"]
-    assert rb["base_top_z"] == pytest.approx(0.05 + 0.25)
-    assert rb["canopy_center"][2] == pytest.approx(0.30 + 2.0 + 0.05)     # 짐벌 축 위 0.05 m에 판 중심 (5단계)
+    assert rb["base_top_z"] == pytest.approx(0.05 + 0.20)
+    assert rb["canopy_center"][2] == pytest.approx(0.25 + 2.05 + 0.05)     # 짐벌 축 위 0.05 m에 판 중심 (5단계)
     assert rb["canopy_center"][2] > r["person"]["height"]          # 캐노피가 사람 머리보다 높음
     assert r["canopy_pose"] == {"pitch_deg": 0.0, "roll_deg": 0.0, "source": "default"}
     # 화면과 물리가 같은 기하를 쓰는지

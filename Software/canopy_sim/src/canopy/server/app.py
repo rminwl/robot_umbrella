@@ -9,8 +9,10 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..config import PROJECT_ROOT, load_yaml
-from ..control.simple import CONTROLLERS
+from ..control.loop import SENSOR_CONTROLLERS
+from ..control.simple import CONTROLLERS as SIMPLE_CONTROLLERS
 from ..mapping.convert import MappingParams, mapping_dict
+from ..physics.poses import POSTURES
 from ..physics.runner import run_scenario
 from ..scenes.base import load_scene
 from ..scenes.layout import robot_layout
@@ -23,6 +25,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 WEB_DIR = PROJECT_ROOT / "web"
+CONTROLLERS = SIMPLE_CONTROLLERS + SENSOR_CONTROLLERS
 
 
 def create_app(service: WeatherService | None = None) -> FastAPI:
@@ -83,12 +86,15 @@ def create_app(service: WeatherService | None = None) -> FastAPI:
             precip: float | None = Query(None, ge=0, le=50),
             duration: float = Query(60.0, gt=0, le=120), controller: str = Query("rain_facing"),
             pitch: float = Query(0.0, ge=-30, le=30), roll: float = Query(0.0, ge=-30, le=30),
-            tilt_motor: str | None = Query(None)):
+            tilt_motor: str | None = Query(None),
+            posture: str | None = Query(None), facing: float = Query(90.0, ge=-360, le=360)):
         """같은 날씨 시나리오(/api/scenario와 같은 인자)로 MuJoCo 물리를 돌린 결과. 화면은 이 결과를 재생만 한다."""
         if mode not in MODES:
             return JSONResponse(status_code=422, content={"ok": False, "error": f"mode는 {MODES} 중 하나"})
         if controller not in CONTROLLERS:
             return JSONResponse(status_code=422, content={"ok": False, "error": f"controller는 {CONTROLLERS} 중 하나"})
+        if posture is not None and posture not in POSTURES + ("sequence",):
+            return JSONResponse(status_code=422, content={"ok": False, "error": f"posture는 {POSTURES + ('sequence',)} 중 하나"})
         if tilt_motor is not None and tilt_motor not in robot_cfg["motors"]:
             return JSONResponse(status_code=422, content={"ok": False, "error": f"tilt_motor는 {list(robot_cfg['motors'])} 중 하나"})
         try:
@@ -98,17 +104,18 @@ def create_app(service: WeatherService | None = None) -> FastAPI:
             return JSONResponse(status_code=422, content={"ok": False, "error": str(e)})
         except ProviderError as e:
             return JSONResponse(status_code=502, content={"ok": False, "error": str(e)})
-        res = run_scenario(sc, duration, controller, pitch, roll, tilt_motor)
+        res = run_scenario(sc, duration, controller, pitch, roll, tilt_motor,
+                           posture=posture, facing_deg=facing, seed=sc.seed or 0)
         return {"ok": True, "mode": sc.mode, "seed": sc.seed, "is_real": sc.state.is_real, **res}
 
     @app.get("/api/scene")
     def scene(name: str | None = None):
         """장면(지면·장애물)과 로봇·사람 배치(가정값). 화면은 이것을 그리기만 한다."""
         try:
-            sc = load_scene(name)
+            sc, layout = load_scene(name), robot_layout()
         except ValueError as e:
             return JSONResponse(status_code=422, content={"ok": False, "error": str(e)})
-        return {"ok": True, "scene": sc.describe(), **robot_layout()}
+        return {"ok": True, "scene": sc.describe(), **layout}
 
     vendor = WEB_DIR / "node_modules"
     if (vendor / "leaflet" / "dist").is_dir():

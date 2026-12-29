@@ -32,13 +32,30 @@ def rect_gap(points_xy: np.ndarray, radii: np.ndarray, hx: float, hy: float, low
     return float(np.min(np.where(low, d_rect, d_pole)))
 
 
-def _moved(points_xy: np.ndarray, v: float, w: float, T: float) -> np.ndarray:
-    """로봇이 T초 동안 (v, w)로 움직인 뒤의 몸체 좌표에서 본 점들."""
+_IX = {n: i for i, n in enumerate(JOINT_NAMES)}
+
+
+def expand_body(person: np.ndarray, radii: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """관절 (14, 3)에 몸통·허벅지·종아리 중간점을 더한다. 누운 사람은 관절 사이가 비어 있기 때문."""
+    if len(person) != len(JOINT_NAMES):
+        return person, radii
+    hip = 0.5 * (person[_IX["hip_l"]] + person[_IX["hip_r"]])
+    neck = person[_IX["neck"]]
+    P, r = [neck + f * (hip - neck) for f in (0.33, 0.67, 1.0)], [0.15] * 3
+    for s in ("l", "r"):
+        h, k, a = (person[_IX[f"{n}_{s}"]] for n in ("hip", "knee", "ankle"))
+        P += [0.5 * (h + k), 0.5 * (k + a)]; r += [0.07, 0.05]
+    return np.vstack([person, P]), np.concatenate([radii, r])
+
+
+def _moved(points_xy: np.ndarray, v: float, w: float, T: float, vy: float = 0.0) -> np.ndarray:
+    """로봇이 T초 동안 (v, vy, w)로 움직인 뒤의 몸체 좌표에서 본 점들."""
     th = w * T
     if abs(w) > 1e-6:
-        dx, dy = v / w * math.sin(th), v / w * (1 - math.cos(th))
+        a, b = math.sin(th) / w, (1 - math.cos(th)) / w
+        dx, dy = v * a - vy * b, v * b + vy * a
     else:
-        dx, dy = v * T, 0.0
+        dx, dy = v * T, vy * T
     p = points_xy - np.array([dx, dy])
     c, s = math.cos(th), math.sin(th)
     return np.stack([c * p[:, 0] + s * p[:, 1], -s * p[:, 0] + c * p[:, 1]], axis=1)
@@ -53,18 +70,20 @@ class SafetyShield:
         self.limit = min_dist + cfg_safety["margin_m"]
 
     def gap(self, person_body: np.ndarray) -> float:
-        return self._g(person_body[:, :2], person_body[:, 2] < self.c["low_z_m"])
+        B, r = expand_body(person_body, self.r)
+        return self._g(B[:, :2], B[:, 2] < self.c["low_z_m"], r)
 
-    def _g(self, P, low):
-        return rect_gap(P, self.r, self.hx, self.hy, low, self.pole_r)
+    def _g(self, P, low, r):
+        return rect_gap(P, r, self.hx, self.hy, low, self.pole_r)
 
     def filter(self, person_body: np.ndarray, v: float, w: float) -> tuple[float, float, bool]:
         """(v, w)를 고쳐 돌려준다. 세 번째 값은 개입 여부."""
         if not self.c.get("shield", True):
             return v, w, False
-        P = person_body[:, :2]
-        low = person_body[:, 2] < self.c["low_z_m"]
-        g0 = self._g(P, low)
+        B, rad = expand_body(person_body, self.r)
+        P = B[:, :2]
+        low = B[:, 2] < self.c["low_z_m"]
+        g0 = self._g(P, low, rad)
         T = self.c["predict_s"]
         if g0 < self.min_dist:
             # 이미 안전거리 안: 앞뒤·회전 후보 중 예측 거리가 가장 커지는 것으로 물러남
@@ -76,17 +95,40 @@ class SafetyShield:
             cands = [(sv * r, sw * wr) for sv in (-1, 0, 1) for sw in (-1, 0, 1) if sv or sw]
 
             def score(c):
-                if self._g(_moved(P, c[0], c[1], T), low) < g0 - 1e-3:
+                if self._g(_moved(P, c[0], c[1], T), low, rad) < g0 - 1e-3:
                     return -np.inf
-                return self._g(_moved(P, c[0], c[1], TL), low) + 1e-3 * (c[1] == 0)   # 같으면 직진 우선
+                return self._g(_moved(P, c[0], c[1], TL), low, rad) + 1e-3 * (c[1] == 0)   # 같으면 직진 우선
             best = max(cands, key=score)
             if score(best) <= g0 + 1e-3:
                 return 0.0, 0.0, True
             return best[0], best[1], True
-        g1 = self._g(_moved(P, v, w, T), low)
+        g1 = self._g(_moved(P, v, w, T), low, rad)
         if g1 >= self.limit or g1 >= g0 - 1e-4:
             return v, w, False
         # 회전만 허용해 보고, 그래도 가까워지면 둘 다 멈춤
-        if self._g(_moved(P, 0.0, w, T), low) >= min(self.limit, g0 - 1e-4):
+        if self._g(_moved(P, 0.0, w, T), low, rad) >= min(self.limit, g0 - 1e-4):
             return 0.0, w, True
         return 0.0, 0.0, True
+
+    def filter_omni(self, person_body: np.ndarray, vx: float, vy: float, w: float) -> tuple[float, float, float, bool]:
+        """옆으로도 움직이는 베이스용. 사람 쪽으로 가는 성분만 막고, 옆으로 비켜 가는 성분은 남긴다."""
+        if not self.c.get("shield", True):
+            return vx, vy, w, False
+        B, rad = expand_body(person_body, self.r)
+        P, low, T = B[:, :2], B[:, 2] < self.c["low_z_m"], self.c["predict_s"]
+        gap = lambda a, b, c: self._g(_moved(P, a, c, T, b), low, rad)
+        g0 = self._g(P, low, rad)
+        dirs = [(math.cos(a), math.sin(a)) for a in np.arange(16) * math.pi / 8]
+        if g0 < self.min_dist:                      # 이미 안전거리 안: 가장 빨리 멀어지는 방향으로 물러남 (회전 없이)
+            r = self.c["retreat_ms"]
+            g, a, b = max((gap(r * a, r * b, 0.0), r * a, r * b) for a, b in dirs)
+            return (a, b, 0.0, True) if g > g0 + 1e-3 else (0.0, 0.0, 0.0, True)
+        need = min(self.limit, g0 - 1e-4)
+        if gap(vx, vy, w) >= need:
+            return vx, vy, w, False
+        best, out = 1e-3, (0.0, 0.0, 0.0)
+        for a, b in dirs:                           # 원하는 속도를 16방향으로 투영해 안전한 것 중 가장 큰 것
+            s = vx * a + vy * b
+            if s > best and gap(s * a, s * b, 0.0) >= need:
+                best, out = s, (s * a, s * b, 0.0)
+        return *out, True

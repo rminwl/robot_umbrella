@@ -25,6 +25,10 @@ class Geometry:
     pivot_z_rel: float          # 베이스 중심 → 짐벌 회전축
     canopy_offset: float        # 회전축 → 판 중심
     total_mass: float
+    gimbal_x: float = 0.0       # 기둥 → 회전축 (앞쪽)
+    canopy_fwd: float = 0.0     # 회전축 → 판 중심 (판의 앞쪽)
+    support_x: float = 0.0      # 넘어짐을 막는 지지 사각형 반폭 (바퀴 접지점)
+    support_y: float = 0.0
 
 
 def geometry(cfg: dict) -> Geometry:
@@ -38,7 +42,31 @@ def geometry(cfg: dict) -> Geometry:
         pivot_z_rel=b["height"] / 2 + pole["height"],
         canopy_offset=r["gimbal"]["pivot_below_canopy"],
         total_mass=b["mass"] + 4 * w["mass"] + pole["mass"] + can["mass"],
+        gimbal_x=float(r["gimbal"].get("forward_m", 0.0)), canopy_fwd=float(can.get("forward_m", 0.0)),
+        support_x=w["x_offset"],
+        support_y=b["width"] / 2 + w["width"] / 2 + 0.01,
     )
+
+
+WHEEL_SIGNS = (("fl", 1, 1), ("fr", 1, -1), ("rl", -1, 1), ("rr", -1, -1))
+ROLLER_FRICTION = 0.02          # 가정: 메카넘 롤러가 구르는 방향의 저항
+ARM_KG_PER_M = 1.0              # 가정: 기둥 꼭대기에서 앞으로 나온 팔의 무게
+
+
+def robot_config(variant: str | None = None) -> dict:
+    """robot.yaml에 설계안(variants)을 덮어쓴 설정."""
+    cfg = load_yaml("robot.yaml")
+    if variant:
+        if variant not in cfg["variants"]:
+            raise ValueError(f"설계안은 {list(cfg['variants'])} 중 하나")
+        def merge(a, b):
+            for k, v in b.items():
+                if isinstance(v, dict) and isinstance(a.get(k), dict):
+                    merge(a[k], v)
+                else:
+                    a[k] = v
+        merge(cfg, cfg["variants"][variant])
+    return cfg
 
 
 def _f(*v) -> str:
@@ -53,10 +81,31 @@ def build_mjcf(cfg: dict | None = None) -> str:
     # 명령 한계(canopy_tilt_limit_deg)보다 hard_stop_margin_deg만큼 바깥에 기계적 멈춤. 한계 각도에서는 모터가 버텨야 한다
     lim = r["canopy_tilt_limit_deg"] + gim["hard_stop_margin_deg"]
     rx, ry = r["position_xy"]
+    bl = r.get("ballast")
+    base_mass = b["mass"] - (bl["mass"] if bl else 0.0)
+    extra = ""
+    if bl:
+        extra += (f'<geom name="ballast" type="box" pos="{_f(bl["x"], 0, bl["z"] - g.base_center_z)}" size="0.08 0.12 0.05" '
+                  f'mass="{bl["mass"]}" contype="0" conaffinity="0" group="1"/>')
+    if g.gimbal_x > 0:
+        extra += (f'<geom name="arm" type="capsule" fromto="{_f(0, 0, g.pivot_z_rel, g.gimbal_x, 0, g.pivot_z_rel)}" size="0.02" '
+                  f'mass="{ARM_KG_PER_M * g.gimbal_x}" contype="0" conaffinity="0" group="1"/>')
     wheel_z = w["radius"] - g.base_center_z
 
-    wheels = []
-    for name, sx, sy in (("fl", 1, 1), ("fr", 1, -1), ("rl", -1, 1), ("rr", -1, -1)):
+    wheels, mecanum = [], r.get("drive", "skid") == "mecanum"
+    wheel_act = "".join(f'<general name="{n}" joint="{n}" gaintype="fixed" biastype="affine" gainprm="1" biasprm="0 0 -1" forcerange="-1 1"/>' for n in WHEEL_JOINTS)
+    if mecanum:
+        # 메카넘 바퀴: 접지점에서 롤러 축(45°) 방향으로만 힘을 낸다. 롤러의 옆 구름은 마찰이 거의 없는 타원체로 단순화.
+        # gear = (1, ∓1)/r → 액추에이터 속도 = 바퀴 각속도, 힘 = 바퀴 토크 (일률이 같음)
+        wheel_act = ""
+        for name, sx, sy in WHEEL_SIGNS:
+            wheels.append(f"""
+        <geom name="wheel_{name}" type="ellipsoid" pos="{_f(sx * g.wheel_x, sy * g.wheel_y, wheel_z)}" size="{_f(w['radius'], w['width'] / 2, w['radius'])}"
+              mass="{w['mass']}" friction="{ROLLER_FRICTION} 0.005 0.0001" priority="1" group="1" rgba="0.15 0.15 0.15 1"/>
+        <site name="wheel_{name}" pos="{_f(sx * g.wheel_x, sy * g.wheel_y, -g.base_center_z)}" size="0.01"/>""")
+            wheel_act += (f'<general name="wheel_{name}" site="wheel_{name}" gear="{_f(1 / w["radius"], -sx * sy / w["radius"], 0, 0, 0, 0)}" '
+                          f'gaintype="fixed" biastype="affine" gainprm="1" biasprm="0 0 -1" forcerange="-1 1"/>')
+    for name, sx, sy in () if mecanum else WHEEL_SIGNS:
         wheels.append(f"""
         <body name="wheel_{name}" pos="{_f(sx * g.wheel_x, sy * g.wheel_y, wheel_z)}">
           <joint name="wheel_{name}" type="hinge" axis="0 1 0" damping="0.01"/>
@@ -87,15 +136,16 @@ def build_mjcf(cfg: dict | None = None) -> str:
     <geom name="floor" type="plane" size="20 20 0.1" friction="{w['friction']} 0.005 0.0001" group="0" rgba="0.45 0.5 0.4 1"/>
     <body name="base" pos="{_f(rx, ry, g.base_center_z)}">
       <freejoint name="base_free"/>
-      <geom name="base" type="box" size="{_f(b['length'] / 2, b['width'] / 2, b['height'] / 2)}" mass="{b['mass']}" group="1" rgba="0.25 0.27 0.3 1"/>
+      <geom name="base" type="box" size="{_f(b['length'] / 2, b['width'] / 2, b['height'] / 2)}" mass="{base_mass}" group="1" rgba="0.25 0.27 0.3 1"/>
       <geom name="pole" type="cylinder" fromto="{_f(0, 0, b['height'] / 2, 0, 0, g.pivot_z_rel)}" size="{pole['radius']}" mass="{pole['mass']}" group="1" rgba="0.1 0.1 0.1 1"/>
+      {extra}
       {''.join(wheels)}
-      <body name="gimbal" pos="{_f(0, 0, g.pivot_z_rel)}">
+      <body name="gimbal" pos="{_f(g.gimbal_x, 0, g.pivot_z_rel)}">
         <joint name="canopy_pitch" type="hinge" axis="0 1 0" range="{-lim} {lim}" armature="{gim['armature']}" damping="{gim['damping']}"/>
         <geom name="gimbal" type="sphere" size="0.04" mass="0.2" contype="0" conaffinity="0" group="1" rgba="0.3 0.3 0.3 1"/>
         <body name="canopy" pos="0 0 0">
           <joint name="canopy_roll" type="hinge" axis="1 0 0" range="{-lim} {lim}" armature="{gim['armature']}" damping="{gim['damping']}"/>
-          <geom name="canopy" type="box" pos="{_f(0, 0, g.canopy_offset)}" size="{_f(can['length'] / 2, can['width'] / 2, can['thickness'] / 2)}"
+          <geom name="canopy" type="box" pos="{_f(g.canopy_fwd, 0, g.canopy_offset)}" size="{_f(can['length'] / 2, can['width'] / 2, can['thickness'] / 2)}"
                 mass="{can['mass']}" contype="0" conaffinity="0" group="1" rgba="0.15 0.35 0.65 1"/>
         </body>
       </body>
@@ -107,6 +157,6 @@ def build_mjcf(cfg: dict | None = None) -> str:
   </worldbody>
   <actuator>
     {''.join(f'<general name="{n}" joint="{n}" gaintype="fixed" biastype="affine" gainprm="1" biasprm="0 -1 0" forcerange="-1 1"/>' for n in TILT_JOINTS)}
-    {''.join(f'<general name="{n}" joint="{n}" gaintype="fixed" biastype="affine" gainprm="1" biasprm="0 0 -1" forcerange="-1 1"/>' for n in WHEEL_JOINTS)}
+    {wheel_act}
   </actuator>
 </mujoco>"""

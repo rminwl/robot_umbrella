@@ -102,18 +102,28 @@ export class WeatherView {
       wh.rotation.x = Math.PI / 2;
       wh.position.copy(W(sxn * F.wheel_x, syn * F.wheel_y, F.wheel_z_rel));
       robot.add(wh);
+      if (R.drive === "mecanum") for (let k = 0; k < 10; k++) {       // 메카넘 롤러 (45° 기울어진 작은 원기둥)
+        const th = (k / 10) * 2 * Math.PI, holder = new THREE.Group();
+        const ro = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, ww * 1.3, 6), metal);
+        ro.position.y = wr - 0.003; ro.rotation.order = "YXZ"; ro.rotation.set(Math.PI / 2, (-sxn * syn * Math.PI) / 4, 0);
+        holder.add(ro); holder.rotation.z = th; holder.position.copy(wh.position); robot.add(holder);
+      }
     }
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(R.pole.radius, R.pole.radius, R.pole.height, 12), metal);
     pole.position.y = b.height / 2 + R.pole.height / 2;
     robot.add(pole);
     // 짐벌: pitch(몸체 y축) → roll(그 다음 x축). three 좌표에서 몸체 y = -z 이므로 pitch는 z축 둘레 -각도
-    this.pitchG = new THREE.Group(); this.pitchG.position.y = F.pivot_z_rel;
+    this.pitchG = new THREE.Group(); this.pitchG.position.set(F.gimbal_x, F.pivot_z_rel, 0);
+    if (F.gimbal_x > 0) {                                       // 기둥 꼭대기에서 앞으로 나온 팔
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, F.gimbal_x, 10), metal);
+      arm.rotation.z = Math.PI / 2; arm.position.set(F.gimbal_x / 2, F.pivot_z_rel, 0); robot.add(arm);
+    }
     this.rollG = new THREE.Group(); this.pitchG.add(this.rollG);
     const c = R.canopy;
     this.canopySize = [c.length, c.width];
     this.canopyMat = new THREE.MeshStandardMaterial({ color: 0x2f6fb3, roughness: 0.7, side: THREE.DoubleSide });
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(c.length, c.thickness, c.width), this.canopyMat);
-    canopy.position.y = F.canopy_offset;
+    canopy.position.set(F.canopy_fwd, F.canopy_offset, 0);
     this.rollG.add(canopy);
     this.canopyPivot = canopy;                                 // 빗방울 차단 계산은 이 판의 실제 위치를 읽는다
     robot.add(this.pitchG);
@@ -129,6 +139,7 @@ export class WeatherView {
     const base = { head: 0xe0b994, torso: 0x9aa3ad, arms: 0xc9a27e, legs: 0x5f6b7a };
     for (const grp of Object.keys(base)) this.personMats[grp] = new THREE.MeshStandardMaterial({ color: base[grp], roughness: 0.8 });
     this.personBase = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, new THREE.Color(v)]));
+    this.personParts = [];
     for (const sg of P.segments) {
       const mat = this.personMats[sg.group];
       let mesh;
@@ -142,11 +153,23 @@ export class WeatherView {
         mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
       }
       person.add(mesh);
+      this.personParts.push({ mesh, r: sg.radius, home: [...sg.a, ...(sg.b ?? sg.a)] });
     }
     person.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     g.add(person);
-    const k = P.height / 1.7;
-    this.personHit = { x: px, y: py, r2: (0.22 * k) ** 2, h: P.height };
+    // 의자: 화면 표시용 (물리·센서에는 없음)
+    this.chair = new THREE.Group();
+    const wood = new THREE.MeshStandardMaterial({ color: 0x8d6e4f, roughness: 0.8 });
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.42), wood); seat.position.set(0.1, 0.40, 0);
+    this.chair.add(seat);
+    for (const a of [-0.08, 0.28]) for (const b of [-0.18, 0.18]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.4, 0.03), wood); leg.position.set(a, 0.2, b); this.chair.add(leg);
+    }
+    this.chair.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    this.chair.visible = false;
+    person.add(this.chair);
+    this.personXY = [px, py];
+    this.setPersonPose(null);
     this.sim = null;
 
     this.scene.add(g);
@@ -160,10 +183,48 @@ export class WeatherView {
     this.rollG.rotation.set((pose?.roll_deg ?? 0) * d2r, 0, 0);
   }
 
+  // 부위 끝점 목록 [ax, ay, az, bx, by, bz] (사람 좌표). null이면 기본 선 자세
+  setPersonPose(segs, posture = null) {
+    if (this._poseNow === segs && segs) return;
+    this._poseNow = segs;
+    const [px, py] = this.personXY, hit = [];
+    const box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+    this.personParts.forEach((p, i) => {
+      const s = segs ? segs[i] : p.home, A = W(s[0], s[1], s[2]), B = W(s[3], s[4], s[5]);
+      p.mesh.position.copy(A).add(B).multiplyScalar(0.5);
+      if (A.distanceTo(B) > 1e-6) p.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
+      const a = [s[0] + px, s[1] + py, s[2]], b = [s[3] + px, s[4] + py, s[5]], ab = b.map((v, j) => v - a[j]);
+      hit.push({ a, ab, l2: Math.max(1e-9, ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2), r2: (p.r + 0.02) ** 2 });
+      for (let j = 0; j < 3; j++) {
+        box[j] = Math.min(box[j], a[j] - p.r - 0.02, b[j] - p.r - 0.02);
+        box[j + 3] = Math.max(box[j + 3], a[j] + p.r + 0.02, b[j] + p.r + 0.02);
+      }
+    });
+    this.personHit = { box, hit };
+    this.chair.visible = posture === "sit_chair";
+    if (this.chair.visible) {
+      const t = segs[6];                                       // 왼쪽 허벅지 방향 = 앉은 방향
+      this.chair.rotation.y = Math.atan2(t[4] - t[1], t[3] - t[0]);
+    }
+  }
+
+  _hitsPerson(x, y, z) {
+    const { box, hit } = this.personHit;
+    if (x < box[0] || y < box[1] || z < box[2] || x > box[3] || y > box[4] || z > box[5]) return false;
+    for (const h of hit) {
+      const dx = x - h.a[0], dy = y - h.a[1], dz = z - h.a[2];
+      const t = clamp((dx * h.ab[0] + dy * h.ab[1] + dz * h.ab[2]) / h.l2, 0, 1);
+      if ((dx - t * h.ab[0]) ** 2 + (dy - t * h.ab[1]) ** 2 + (dz - t * h.ab[2]) ** 2 < h.r2) return true;
+    }
+    return false;
+  }
+
   // ------------------------------------------------------------------ 물리 결과 재생 (서버 /api/sim)
   setSim(sim) {
     this.sim = sim;
     if (!sim) { this._applyRobotFrame(null); return; }
+    let last = null;                                           // 자세가 그대로인 프레임은 앞 프레임 것을 쓴다
+    for (const f of sim.frames) last = f.person = f.person ?? last;
     this.simDuration = sim.frames[sim.frames.length - 1].t;
   }
 
@@ -175,6 +236,7 @@ export class WeatherView {
   }
 
   _applyRobotFrame(fr) {
+    this.setPersonPose(fr?.person ?? null, fr?.posture);
     if (!fr) {
       const [x, y, z] = this.robotHome.pos;
       this.robotBody.position.copy(W(x, y, z)); this.robotBody.quaternion.identity();
@@ -303,7 +365,7 @@ export class WeatherView {
     const nSnow = kind === "snow" ? total : kind === "mixed" ? Math.floor(total / 2) : 0;
     const nRain = total - nSnow;
     const fall = this.data.physics.rain_fall_speed_ms, sfall = d.snow_fall_speed_ms;
-    const cf = this._canopyFrame(), ph = this.personHit;
+    const cf = this._canopyFrame();
     const [cx, cy, cz] = cf.c, [nx, ny, nz] = cf.n, [ax, ay, az] = cf.ex, [bx, by, bz] = cf.ey;
     const P = this.drops, S = this.rainSeg, Q = this.snowPos, J = this.dropJit;
     let blocked = 0;
@@ -324,8 +386,7 @@ export class WeatherView {
         hit = Math.abs(hx * ax + hy * ay + hz * az) <= cf.hl && Math.abs(hx * bx + hy * by + hz * bz) <= cf.hw;
         if (hit) blocked++;
       }
-      const dxp = qx - ph.x, dyp = qy - ph.y;
-      if (hit || qz <= 0 || (dxp * dxp + dyp * dyp < ph.r2 && qz < ph.h)) {
+      if (hit || qz <= 0 || this._hitsPerson(qx, qy, qz)) {
         this._respawn(i, RAIN_TOP * (0.97 + 0.03 * Math.random()));
         qx = P[k]; qy = P[k + 1]; qz = P[k + 2];
       } else {

@@ -19,11 +19,12 @@ def robot_layout(cfg: dict | None = None) -> dict[str, Any]:
     return {
         "assumed": True,
         "robot": {**r, "base_top_z": base_top,
-                  "canopy_center": [rx, ry, pivot_z + g.canopy_offset],
+                  "canopy_center": [rx + g.gimbal_x + g.canopy_fwd, ry, pivot_z + g.canopy_offset],
                   # 물리 모델과 같은 기하 (몸체 좌표, 베이스 중심 기준)
                   "phys": {"base_center_z": g.base_center_z, "wheel_x": g.wheel_x, "wheel_y": g.wheel_y,
                            "wheel_z_rel": r["wheels"]["radius"] - g.base_center_z,
-                           "pivot_z_rel": g.pivot_z_rel, "canopy_offset": g.canopy_offset}},
+                           "pivot_z_rel": g.pivot_z_rel, "canopy_offset": g.canopy_offset,
+                           "gimbal_x": g.gimbal_x, "canopy_fwd": g.canopy_fwd}},
         "person": {**p, "segments": [{"name": s.name, "group": s.group, "radius": s.radius, "a": s.a.round(4).tolist(),
                                       "b": None if s.b is None else s.b.round(4).tolist()} for s in segs]},
         # 물리 결과가 오기 전 기본 자세

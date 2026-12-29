@@ -21,10 +21,14 @@
 | 5 | 로봇과 물리 (바람 힘, 모터, 넘어짐, 젖음·그늘) | 완료 | [`physics.md`](docs/physics.md) |
 | 6 | 기준 제어기와 PPO 학습 | 완료 | [`rl.md`](docs/rl.md) |
 | 7 | 실제 사람 관절 입력 인터페이스 (가짜 자료로 시험) | 완료 | [`pose_input.md`](docs/pose_input.md) |
+| 8 | 사람 자세(앉기·눕기) 대응, RGB + ToF 관절 입력 (센서는 흉내) | 시뮬레이션만 | [`posture.md`](docs/posture.md) |
+| 9 | 로봇 구조 재설계(메카넘 베이스, 앞으로 낸 캐노피)와 실물 모터 재생 | 시뮬레이션만, 실물 미시험 | [`hardware_design.md`](docs/hardware_design.md) |
 
-시험: `pytest` 232개 통과 (2026-12-28).
+시험: `pytest` 276개 통과 (2026-12-29).
 
 ## 주요 결과
+
+> 아래는 이전 베이스의 결과입니다. 새 구조의 결과는 [`hardware_design.md`](docs/hardware_design.md) 5절에 있습니다.
 
 **모터·넘어짐 한계** (캐노피 높이 풍속, 가장 불리한 방향, 정적 분석):
 
@@ -114,7 +118,7 @@ setx KMA_SERVICE_KEY "발급받은키"   # 새 터미널부터 적용
 
 ### 사람 관절 입력 (7단계)
 
-ROS 2는 쓰지 않습니다. 실물 모터로는 아무것도 보내지 않고, 명령은 파일에 기록만 합니다(`"dry_run": true`).
+ROS 2는 쓰지 않습니다. 이 도구는 실물 모터로 아무것도 보내지 않고, 명령을 파일에 기록만 합니다(`"dry_run": true`).
 
 ```powershell
 # 가짜 사람: stand | walk | approach | sway | dropout | glitch | stale
@@ -125,6 +129,14 @@ ROS 2는 쓰지 않습니다. 실물 모터로는 아무것도 보내지 않고,
 ```
 
 입력 형식과 처리 규칙은 [`docs/pose_input.md`](docs/pose_input.md)에 있습니다.
+
+### 실물 모터로 재현 (9단계)
+
+가상 로봇이 움직인 결과를 서보 명령으로 바꿉니다. `--port`를 주지 않으면 파일만 만듭니다. 설명: [`docs/hardware_design.md`](docs/hardware_design.md) 6절
+
+```powershell
+.\.venv\Scripts\python.exe -m canopy.hardware.play --posture lie --seed 7
+```
 
 ## 폴더 구조
 
@@ -138,8 +150,10 @@ src/canopy/
   control/       기준 제어기, 안전 필터
   rl/            Gymnasium 환경, PPO 학습·평가
   sensors/       센서 잡음·지연 모델, 사람 관절 입력
+  hardware/      가상 로봇의 움직임 → 실물 모터 명령
   server/        FastAPI 서버
 web/public/      3D 화면 (index.html, main.js, scene3d.js) — 보여주기만 함
+firmware/        ESP32 모터 프로그램 (Jetson에서 USB로 명령을 받음)
 tests/           pytest
 docs/            논문 정리, 변환표, 물리·학습·입력 설명, 가정 목록
 outputs/         그래프·로그·모델 (git 제외)
@@ -148,6 +162,6 @@ outputs/         그래프·로그·모델 (git 제외)
 ## 남은 과제
 
 1. 두 번째 모터 모델 확정과 데이터시트 확인 (지금은 RDS51150 가정, 판매처 정보만 있음)
-2. 돌풍에 강한 로봇 설계 (무게·바퀴 간격·캐노피 크기)
+2. ESP32에 모터 프로그램 올리기, 서보 펄스 맞추기
 3. 실제 자세 추정 장치 연결 (카메라 위치·좌표축, 지연·잡음 측정, 여러 사람 처리)
 4. 비 오는 날 기상청 자료로 다시 평가

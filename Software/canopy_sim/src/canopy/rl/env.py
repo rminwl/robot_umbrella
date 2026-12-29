@@ -16,6 +16,7 @@ import numpy as np
 
 from ..config import load_yaml
 from ..control.safety import SafetyShield
+from ..physics.model import robot_config
 from ..physics.sim import CanopySim, WeatherInput
 from ..sensors.model import SensorFrame, SensorModel
 from ..weather.scenario import make_scenario
@@ -78,7 +79,7 @@ class CanopyEnv(gym.Env):
         self.mode, self.eval_seeds, self._ei = mode, list(eval_seeds) if eval_seeds else None, 0
         self.locations = locations or [tuple(e["location"])]
         self.svc = service or (CachedService(WeatherService.from_config()) if mode != "random" else WeatherService.from_config())
-        self.sim = CanopySim(tilt_motor=tilt_motor, keep_log=False)
+        self.sim = CanopySim(robot_config(e.get("robot_variant")), tilt_motor=tilt_motor, keep_log=False)
         rc = self.sim.cfg
         self.policy_dt = e["policy_dt_s"]
         self.sub = int(round(self.policy_dt / self.sim.control_dt))
@@ -98,7 +99,7 @@ class CanopyEnv(gym.Env):
         self.baseline = None
         if self.residual or self.tilt_risk_obs or self.tilt_clip:
             from ..control.baseline import BaselineController
-            self.baseline = BaselineController(self.cfg, tilt_motor)
+            self.baseline = BaselineController(self.cfg, tilt_motor, robot_cfg=rc)
         self.obs_dim = OBS_DIM + 4 * self.residual + 2 * self.tilt_risk_obs
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (self.obs_dim,), np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)

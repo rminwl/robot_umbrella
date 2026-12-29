@@ -34,4 +34,33 @@ mediapipe_map:                       # MediaPipe Pose 이름 → 우리 이름 (
   right_ankle: ankle_r
 
 command_output:
-  sink: dry_run                      # dry_run만 있음. 실물 모터로 보내는 기능은 만들지 않음 (지시 사항)
+  sink: dry_run                      # 사람 관절 입력 시험(sensors/live.py)은 파일 기록만. 실물 재생은 canopy.hardware.play
+
+# RGB + ToF로 관절을 구하는 단계 (src/canopy/sensors/rgb_tof.py). 구매한 센서: InnoMaker U20CAM-1080P, VL53L8CX
+rgb_tof:
+  mount:                             # ★ 가정: 기둥 위쪽에서 아래를 내려다봄 (몸체 좌표). 카메라와 ToF를 나란히
+    xyz_m: [0.05, 0.0, 1.70]
+    rpy_deg: [0.0, 46.0, 0.0]        # +pitch = 아래로
+  camera:
+    # 세로로 90° 돌려 설치 → 제품의 가로 화각이 위아래가 됨 (제품 설명서 103°. ★ 약 50°라는 구매자 후기가 있어 실측 필요)
+    fov_h_deg: 58.0                  # 가정: 103° × 9/16
+    fov_v_deg: 103.0
+    bearing_noise_deg: 0.7           # 가정: 관절 검출 오차
+    miss_prob: 0.03                  # 가정
+  skeleton:                          # 자세 추정 프로그램(미정)의 상대 3D 오차. 전부 가정
+    scale_sd: 0.06
+    depth_sd_m: 0.05
+    lateral_sd_m: 0.02
+  tof:
+    fov_deg: 45.0                    # 데이터시트 DS14161 표 2 (가로·세로)
+    # [어두움, 5 klux] 8×8 15 Hz, 반사율 17 % 대상의 대표값 (DS14161 표 19). 어두운 옷 기준
+    range_inner_m: [2.45, 1.15]
+    range_corner_m: [1.95, 0.95]
+    noise_rel_sd: 0.03               # 표 20의 17 % 대상 5 klux ±8 % (2.7σ)
+    gate_m: 0.35
+    ambient_klux: 0.5                # 실제 센서가 있는 곳의 밝기 (실내). null이면 가상 날씨의 햇빛을 따름
+    shade_light_frac: 0.2            # 가정: 캐노피 그늘 안의 밝기 비율
+  feet_on_floor: true                # 가정: 낮은 쪽 발목이 바닥 근처. 침대·벤치 위에 누우면 끌 것
+  ankle_height_m: 0.08
+  min_visible_joints: 8
+  delay_s: 0.1                       # 가정: 자세 추정 지연

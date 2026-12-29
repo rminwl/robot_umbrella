@@ -6,6 +6,7 @@ import pytest
 
 from canopy.config import load_yaml
 from canopy.control.baseline import BaselineController, tilt_allow_table
+from canopy.physics.model import robot_config
 from canopy.control.safety import SafetyShield
 from canopy.physics.person import JOINT_NAMES, joints_local
 from canopy.rl.env import OBS_DIM, CanopyEnv, encode_obs
@@ -139,18 +140,18 @@ def test_allowed_tilt_decreases_with_wind():
 
 
 def test_baseline_idle_without_rain_or_sun(rl):
-    b = BaselineController(rl)
+    b = BaselineController(rl, robot_cfg=robot_config("old"))
     assert np.allclose(b(frame()), 0)
 
 
 def test_baseline_vertical_rain(rl):
-    b = BaselineController(rl)
+    b = BaselineController(rl, robot_cfg=robot_config("old"))
     a = b(frame(precip_mm_h=5.0))
     assert abs(a[0]) < 1e-6 and abs(a[1]) < 1e-6           # 바람 없으면 수평
 
 
 def test_baseline_tilts_into_light_wind_but_not_strong(rl):
-    b = BaselineController(rl)
+    b = BaselineController(rl, robot_cfg=robot_config("old"))
     light = b(frame(precip_mm_h=5.0, wind_body=np.array([2.0, 0, 0])))
     strong = b(frame(precip_mm_h=5.0, wind_body=np.array([8.0, 0, 0])))
     # 비가 +x로 흐르면 판 법선은 −x 쪽 → pitch 음수
@@ -174,7 +175,7 @@ def test_profiles_change_obs_size():
 def test_zero_residual_equals_baseline():
     from canopy.rl.env import load_rl_cfg
     e, b = CanopyEnv(rl_cfg=load_rl_cfg("residual")), CanopyEnv()
-    bc = BaselineController(b.cfg)
+    bc = BaselineController(b.cfg, robot_cfg=b.sim.cfg)
     e.reset(seed=7); b.reset(seed=7)
     for _ in range(150):
         r1 = e.step(np.zeros(4)); r2 = b.step(bc(b.last_sensors))

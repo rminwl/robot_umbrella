@@ -8,7 +8,7 @@
 """
 from __future__ import annotations
 
-import copy
+import json
 import math
 from functools import lru_cache
 
@@ -32,12 +32,12 @@ PARAMS = {
 _IDX = {n: i for i, n in enumerate(JOINT_NAMES)}
 
 
-@lru_cache(maxsize=4)
-def tilt_allow_table(tilt_motor: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+@lru_cache(maxsize=16)
+def tilt_allow_table(tilt_motor: str | None = None, robot_json: str | None = None) -> tuple[np.ndarray, np.ndarray]:
     """풍속(캐노피 높이) → 허용 최대 기울기 [rad]. 모든 바람 방향·기울기 방향 중 가장 나쁜 경우."""
     from ..physics.capability import static_loads
     from ..physics.sim import CanopySim
-    cfg = copy.deepcopy(load_yaml("robot.yaml"))
+    cfg = json.loads(robot_json) if robot_json else load_yaml("robot.yaml")
     sim = CanopySim(cfg, tilt_motor=tilt_motor, exposure=False)
     stall = sim.tilt_spec.stall_torque_nm
     lim = math.radians(cfg["robot"]["canopy_tilt_limit_deg"])
@@ -73,12 +73,13 @@ def _wrap(a: float) -> float:
 
 
 class BaselineController:
-    def __init__(self, rl_cfg: dict, tilt_motor: str | None = None, params: dict | None = None):
+    def __init__(self, rl_cfg: dict, tilt_motor: str | None = None, params: dict | None = None,
+                 robot_cfg: dict | None = None):
         self.p = {**PARAMS, **(params or {})}
         a = rl_cfg["env"]["action"]
         self.tilt_max = math.radians(a["tilt_max_deg"])
         self.v_max, self.w_max = a["v_max_ms"], a["yaw_rate_max"]
-        self.speeds, self.allow = tilt_allow_table(tilt_motor)
+        self.speeds, self.allow = tilt_allow_table(tilt_motor, json.dumps(robot_cfg, sort_keys=True) if robot_cfg else None)
         self.canopy_h = None
 
     def reset(self):

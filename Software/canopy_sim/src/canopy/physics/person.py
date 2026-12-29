@@ -81,9 +81,10 @@ def _orth(u: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return e1, np.cross(u, e1)
 
 
-def sample_surface(segs: list[Segment], n: int, seed: int = 0):
+def sample_surface(segs: list[Segment], n: int, seed: int = 0, full: bool = False):
     """면적에 비례해 표면점을 뽑는다. 다른 부위 안에 묻힌 점은 버린다.
-    반환: points (N,3), normals (N,3), area (N,) 점 하나가 대표하는 면적 [m²], seg_index (N,)"""
+    반환: points (N,3), normals (N,3), area (N,) 점 하나가 대표하는 면적 [m²], seg_index (N,)
+    full=True면 버리지 않고 keep (N,) 표시를 덧붙인다 (자세가 바뀌어도 점 순서가 같게)."""
     rng = np.random.default_rng(seed)
     areas = []
     for s in segs:
@@ -120,4 +121,6 @@ def sample_surface(segs: list[Segment], n: int, seed: int = 0):
     for i, s in enumerate(segs):
         inside = (_dist_to_segment(P, s) < s.radius - 1e-4) & (I != i)
         keep &= ~inside
+    if full:
+        return P, N, A, I.astype(int), keep
     return P[keep], N[keep], A[keep], I[keep].astype(int)

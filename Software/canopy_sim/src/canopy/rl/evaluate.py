@@ -60,7 +60,7 @@ def _run(spec: dict) -> dict:
     env = _W["envs"][mode]
     obs, info = env.reset(seed=spec["reset_seed"], options={"weather_seed": spec["weather_seed"], "location": spec["location"],
                                                             "when": spec.get("when")})
-    ctrl = BaselineController(env.cfg, _W["tilt_motor"]) if _W["controller"] == "baseline" else None
+    ctrl = BaselineController(env.cfg, _W["tilt_motor"], robot_cfg=env.sim.cfg) if _W["controller"] == "baseline" else None
     done = False
     while not done:
         if ctrl is not None:

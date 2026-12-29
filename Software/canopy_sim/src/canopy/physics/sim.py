@@ -21,6 +21,15 @@ from .motors import MotorSpec, make_group
 from .person import SEGMENTS_REF, joints_local, sample_surface, segments_from_joints
 
 
+def mecanum_wheel_speeds(geo, radius: float, vx, vy, w) -> np.ndarray:
+    """몸체 속도 → 바퀴 각속도 [rad/s] (앞왼, 앞오, 뒤왼, 뒤오)."""
+    k = (geo.wheel_x + geo.wheel_y) * w
+    return np.stack([vx - vy - k, vx + vy + k, vx + vy - k, vx - vy + k], -1) / radius
+
+
+_PERSON_ARRAYS = ("geom_pos", "geom_quat", "geom_size", "geom_rbound", "geom_aabb", "geom_sameframe", "site_pos", "site_sameframe")
+
+
 @dataclass
 class WeatherInput:
     """물리 계산에 필요한 날씨 (실제 단위). wind_canopy(t) → 캐노피 높이 바람 (3,) [m/s]."""
@@ -83,7 +92,8 @@ class CanopySim:
         jid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, n)
         self.tilt_q = np.array([m.jnt_qposadr[jid(n)] for n in TILT_JOINTS])
         self.tilt_v = np.array([m.jnt_dofadr[jid(n)] for n in TILT_JOINTS])
-        self.wheel_v = np.array([m.jnt_dofadr[jid(n)] for n in WHEEL_JOINTS])
+        self.mecanum = c["robot"].get("drive", "skid") == "mecanum"
+        self.wheel_v = None if self.mecanum else np.array([m.jnt_dofadr[jid(n)] for n in WHEEL_JOINTS])
         gid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n)
         bid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n)
         self.g_canopy, self.g_pole, self.g_base = gid("canopy"), gid("pole"), gid("base")
@@ -101,12 +111,16 @@ class CanopySim:
         segs = segments_from_joints(joints_local(pc["height"]), pc["height"])
         P, N, A, I = sample_surface(segs, c["sim"]["person_points"], seed=0)
         self.exposure = ExposureTracker(P, N, A, I, [s[4] for s in SEGMENTS_REF]) if exposure else None
+        self._stand = {k: getattr(m, k).copy() for k in _PERSON_ARRAYS}
+        self._stand_expo = (P, N, A, self.exposure.group) if exposure else None
+        self.person_pose: dict | None = None        # None = 기본 선 자세
         self.weather: WeatherInput = WeatherInput.constant()
         self.reset()
 
     # ------------------------------------------------------------------ 초기화
     def reset(self, weather: WeatherInput | None = None, base_xy=None, yaw: float = 0.0, person_xy=None) -> None:
         mujoco.mj_resetData(self.model, self.data)
+        self._restore_standing()
         if base_xy is not None:
             self.data.qpos[0:2] = base_xy
         if yaw:
@@ -164,6 +178,51 @@ class CanopySim:
         self.data.mocap_pos[self.mocap_id] = [x, y, 0.0]
         mujoco.mj_forward(self.model, self.data)
 
+    def _restore_standing(self) -> None:
+        if self.person_pose is None:
+            return
+        for k, v in self._stand.items():
+            getattr(self.model, k)[:] = v
+        if self.exposure is not None:
+            e = self.exposure
+            e.pl, e.n, e.a, e.group = self._stand_expo
+            e.wet_mm = np.zeros(len(e.a))
+        self.person_pose = None
+
+    def set_person_pose(self, joints: dict[str, np.ndarray]) -> None:
+        """사람 자세를 바꾼다 (사람 좌표의 관절). 쌓인 젖음 양은 표면점을 따라 유지된다."""
+        m, h = self.model, self.cfg["person"]["height"]
+        segs = segments_from_joints(joints, h)
+        for s in segs:
+            g = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, "p_" + s.name)
+            m.geom_sameframe[g] = 0
+            if s.b is None:
+                m.geom_pos[g] = s.a
+                continue
+            m.geom_pos[g] = 0.5 * (s.a + s.b)
+            half = 0.5 * float(np.linalg.norm(s.b - s.a))
+            m.geom_size[g, 1] = half
+            m.geom_rbound[g] = half + s.radius
+            m.geom_aabb[g] = [0, 0, 0, s.radius, s.radius, half + s.radius]
+            q = np.zeros(4)
+            mujoco.mju_quatZ2Vec(q, (s.b - s.a) / (2 * half))
+            m.geom_quat[g] = q
+        for n, i in self.site_ids.items():
+            m.site_sameframe[i] = 0
+            m.site_pos[i] = joints[n]
+        if self.exposure is not None:
+            e = self.exposure
+            P, N, A, I, keep = sample_surface(segs, self.cfg["sim"]["person_points"], seed=0, full=True)
+            if self.person_pose is None:                 # 처음 바뀔 때: 묻힌 점까지 포함한 배열로
+                wet = np.zeros(len(A))
+                _, _, _, _, k0 = sample_surface(segments_from_joints(joints_local(h), h), self.cfg["sim"]["person_points"], seed=0, full=True)
+                wet[k0] = e.wet_mm
+                e.wet_mm = wet
+                e.group = np.array([SEGMENTS_REF[i][4] for i in I])
+            e.pl, e.n, e.a = P, N, np.where(keep, A, 0.0)
+        self.person_pose = joints
+        mujoco.mj_forward(m, self.data)
+
     def person_distance(self) -> float:
         best = float("inf")
         ft = np.zeros(6)
@@ -209,14 +268,29 @@ class CanopySim:
         return out
 
     # ------------------------------------------------------------------ 진행
-    def wheel_targets(self, v: float, yaw_rate: float) -> np.ndarray:
+    def wheel_targets(self, v: float, yaw_rate: float, vy: float = 0.0) -> np.ndarray:
         r = self.cfg["robot"]["wheels"]["radius"]
+        if self.mecanum:
+            w = mecanum_wheel_speeds(self.geo, r, v, vy, yaw_rate)
+            return w / max(1.0, float(np.abs(w).max()) / self.wheel_spec.no_load_speed_rad_s)    # 방향은 유지하고 느리게
+        if vy:
+            raise ValueError("옆으로 이동은 메카넘 구동에서만 가능")
         half = self.geo.wheel_y
         wl, wr = (v - yaw_rate * half) / r, (v + yaw_rate * half) / r
         w0 = self.wheel_spec.no_load_speed_rad_s
         return np.clip(np.array([wl, wr, wl, wr]), -w0, w0)   # fl, fr, rl, rr  (fl/rl = 왼쪽 +y)
 
-    def step(self, pitch: float = 0.0, roll: float = 0.0, v: float = 0.0, yaw_rate: float = 0.0) -> dict:
+    def _wheel_load(self) -> np.ndarray:
+        d, N, f = self.data, np.zeros(4), np.zeros(6)
+        ids = self.g_wheels.tolist()
+        for i in range(d.ncon):
+            for g in (d.contact[i].geom1, d.contact[i].geom2):
+                if g in ids:
+                    mujoco.mj_contactForce(self.model, d, i, f)
+                    N[ids.index(g)] += f[0]
+        return N
+
+    def step(self, pitch: float = 0.0, roll: float = 0.0, v: float = 0.0, yaw_rate: float = 0.0, vy: float = 0.0) -> dict:
         """제어 주기 한 번 (control_dt) 진행."""
         m, d = self.model, self.data
         tgt = np.clip([pitch, roll], -self.tilt_limit, self.tilt_limit)
@@ -225,10 +299,13 @@ class CanopySim:
         self.tilt_target = self.tilt_target + np.clip(tgt - self.tilt_target, -step, step)
         self.tilt.push_command(self.tilt_target)
         # 바퀴 축 = 몸체 +y: 양(+) 회전이면 접지점 기준 앞(+x)으로 굴러간다
-        self.wheels.push_command(self.wheel_targets(v, yaw_rate))
+        self.wheels.push_command(self.wheel_targets(v, yaw_rate, vy))
         forces = self.apply_aero(self.t)
         lo_t, hi_t = self.tilt.update(d.qpos[self.tilt_q], d.qvel[self.tilt_v], self.control_dt)
-        lo_w, hi_w = self.wheels.update(None, d.qvel[self.wheel_v], self.control_dt)
+        lo_w, hi_w = self.wheels.update(None, d.actuator_velocity[2:] if self.mecanum else d.qvel[self.wheel_v], self.control_dt)
+        if self.mecanum:                     # 바퀴가 바닥을 누르는 힘 × 마찰계수보다 세게 밀 수 없음 (뜬 바퀴는 0)
+            grip = self.cfg["robot"]["wheels"]["friction"] * self._wheel_load() * self.cfg["robot"]["wheels"]["radius"] / math.sqrt(2)
+            lo_w, hi_w = np.maximum(lo_w, -grip), np.minimum(hi_w, grip)
         fr = m.actuator_forcerange
         fr[:2, 0], fr[:2, 1] = lo_t, hi_t
         fr[2:, 0], fr[2:, 1] = lo_w, hi_w

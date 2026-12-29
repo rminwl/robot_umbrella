@@ -50,6 +50,7 @@ out("q-max", (v) => `${v}`);
 out("c-pitch", (v) => `${v}°`);
 out("c-roll", (v) => `${v}°`);
 out("sim-dur", (v) => `${v} s`);
+out("facing", (v) => `${v}°`);
 $("m-apply").addEventListener("click", () => {
   st.manual = { wind_speed: +$("m-speed").value, wind_dir: +$("m-dir").value, precip: +$("m-rain").value };
   load();
@@ -96,8 +97,9 @@ async function runSim() {
   const q = new URLSearchParams(st.lastQuery);
   q.delete("dt"); q.set("duration", $("sim-dur").value);
   q.set("controller", $("ctrl").value); q.set("tilt_motor", $("tilt-motor").value);
+  q.set("posture", $("posture").value); q.set("facing", $("facing").value);
   q.set("pitch", $("c-pitch").value); q.set("roll", $("c-roll").value);
-  $("sim-status").textContent = "물리 계산 중...";
+  $("sim-status").textContent = "물리 계산 중... (길이에 따라 수십 초 걸릴 수 있음)";
   const r = await fetch(`/api/sim?${q}`);
   const b = await r.json();
   if (my !== simSeq) return;                       // 더 새로운 요청이 있으면 버림
@@ -106,7 +108,7 @@ async function runSim() {
   view.simT = 0;
   renderSim(b);
 }
-for (const id of ["ctrl", "tilt-motor", "sim-dur", "c-pitch", "c-roll", "sim-on"]) $(id).addEventListener("change", () => runSim());
+for (const id of ["ctrl", "tilt-motor", "sim-dur", "c-pitch", "c-roll", "sim-on", "posture", "facing"]) $(id).addEventListener("change", () => runSim());
 $("sim-run").addEventListener("click", () => runSim());
 $("ctrl").addEventListener("change", () => document.querySelectorAll(".ctrl-manual").forEach((e) => e.classList.toggle("hidden", $("ctrl").value !== "manual")));
 
@@ -124,11 +126,13 @@ function renderSim(b) {
     ["버티지 못한 시간 (pitch/roll)", `${arr(tm.hold_fail_s)} s`],
     ["필요 토크 최대 (pitch/roll)", `${arr(tm.peak_demand_nm)} N·m`],
     ["바퀴 토크 한계 시간", `${arr(wm.saturated_s, 1)} s`],
-    ["밀려난 거리", `${S.base_displacement_m.toFixed(2)} m`],
+    ["시작 위치에서 이동한 거리", `${S.base_displacement_m.toFixed(2)} m`],
     ["비를 막은 비율 (평균)", pct(S.mean_rain_blocked)],
     ["햇빛을 가린 비율 (평균)", pct(S.mean_sun_blocked)],
     ["젖지 않은 몸 면적 (평균)", pct(S.mean_dry_area)],
     ["사람과 최소 거리", `${S.min_person_distance_m.toFixed(2)} m` + (S.safety_violation_s > 0 ? ` ⚠ 안전거리 미달 ${S.safety_violation_s.toFixed(1)} s` : "")],
+    ...(S.sensing ? [["관절 추정 (유효 / 평균 오차)", `${pct(S.sensing.pose_valid)} / ${S.sensing.joint_err_m === null ? "-" : (S.sensing.joint_err_m * 100).toFixed(0) + " cm"}`],
+      ["ToF 거리를 쓴 비율", `${pct(S.sensing.tof_used)}`]] : []),
     ["에너지 (기계 / 전기 추정)", `기울기 ${tm.energy_mech_j.toFixed(0)} / ${tm.energy_elec_j === null ? "-" : tm.energy_elec_j.toFixed(0)} J, 바퀴 ${wm.energy_mech_j.toFixed(0)} / ${wm.energy_elec_j === null ? "-" : wm.energy_elec_j.toFixed(0)} J`],
   ]);
   const ev = S.events.slice(0, 12).map((e) => `${e.t.toFixed(2)} s  ${EV[e.type] ?? e.type}` + (e.joint ? ` ${e.joint}` : "") + (e.side ? ` (${e.side === "left" ? "왼쪽" : "오른쪽"})` : ""));
@@ -198,6 +202,13 @@ function simHud() {
     (fr.tilt_sat[0] || fr.tilt_sat[1] ? "  ⚠토크 한계" : "") + (fr.base_tilt_deg > 10 ? `  ⚠베이스 ${fr.base_tilt_deg.toFixed(0)}°` : "") +
     `\n      비 막음 ${p(fr.rain_blocked)}  햇빛 가림 ${p(fr.sun_blocked)}  사람 거리 ${fr.person_dist_m.toFixed(2)} m\n`;
 }
+const POSE = { stand: "서 있음", sit_chair: "의자에 앉음", sit_floor: "바닥에 앉음", lie: "누움", lie_side: "옆으로 누움" };
+function poseHud() {
+  const fr = view.simFrameAt(view.simT);
+  if (!fr?.posture) return "";
+  const s = fr.sensing;
+  return `자세: ${POSE[fr.posture]}` + (s ? `  → 추정: ${s.valid ? POSE[s.posture_est] : "사람 안 보임"}  (ToF로 잰 관절 ${s.tof_joints ?? "-"}개)` : "") + "\n";
+}
 let hudT = 0;
 view.onFrame = (w) => {
   const now = performance.now();
@@ -209,7 +220,7 @@ view.onFrame = (w) => {
     `빗줄기 ${String(view.activeDrops ?? 0).padStart(5)} / 최대 ${view.rainMax}\n` +
     `캐노피에 막힘 ${view.blockedPerSec.toFixed(0)} 개/s\n` +
     `t = ${view.simT.toFixed(1)} s   캐노피 높이 풍속 ${sp.toFixed(1)} m/s\n` +
-    simHud() +
+    simHud() + poseHud() +
     `GPU: ${gpu}`;
   $("gust").classList.toggle("hidden", !w.gust);
   // 위에서 본 나침반: 바람이 흘러가는 방향 (북쪽 위, 시계방향 각도)

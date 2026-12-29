@@ -110,7 +110,7 @@ def make_controller(name: str, env, model_path: str | None = None):
     """controller(env) → 행동 [-1,1]^4. env.last_sensors를 쓴다."""
     if name == "baseline":
         from ..control.baseline import BaselineController
-        b = BaselineController(env.cfg)
+        b = BaselineController(env.cfg, robot_cfg=env.sim.cfg)
         return lambda e: b(e.last_sensors)
     if name == "level":
         return lambda e: np.zeros(4)

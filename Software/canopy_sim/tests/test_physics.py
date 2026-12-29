@@ -47,7 +47,7 @@ def test_no_wind_means_no_applied_force(sim):
 
 def test_total_mass_matches_config(sim, cfg):
     r = cfg["robot"]
-    expect = r["base"]["mass"] + 4 * r["wheels"]["mass"] + r["pole"]["mass"] + r["canopy"]["mass"] + 0.2  # 짐벌 구 0.2
+    expect = r["base"]["mass"] + 4 * r["wheels"]["mass"] + r["pole"]["mass"] + r["canopy"]["mass"] + 0.2 + r["gimbal"]["forward_m"]  # 짐벌 구 0.2, 팔 1 kg/m
     assert sim.total_mass == pytest.approx(expect)
 
 
@@ -170,18 +170,19 @@ def test_torque_limit_logged_when_wind_exceeds_motor(cfg):
 
 
 def test_static_and_dynamic_tip_over_agree(cfg):
-    rows, res = analyze(speeds=np.arange(0, 6.01, 0.5), dirs_deg=[0], cases=("rain_facing",))
-    v_static = res["limits"]["rain_facing"]["tip_over"]
+    """정적 한계 아래에서는 어느 방향도 넘어지지 않고, 충분히 넘으면 넘어진다 (정적 분석이 안전한 쪽)."""
+    dirs = (0, 90, 180)
+    _, res = analyze(speeds=np.arange(0, 12.01, 0.5), dirs_deg=dirs, cases=("rain_facing",))
+    v = res["limits"]["rain_facing"]["tip_over"]
     s = CanopySim(copy.deepcopy(cfg), exposure=False)
-    out = {}
-    for V in (v_static - 0.5, v_static + 1.0):
-        s.reset(WeatherInput(wind_canopy=lambda t, V=V: np.array([V * min(1, t / 2), 0, 0]),
-                             precip_kind="rain", precip_mm_h=5))
-        out[V] = s.run(8.0, rain_facing)
-    lo, hi = out[v_static - 0.5], out[v_static + 1.0]
-    assert not lo["tipped"] and hi["tipped"]
-    assert any(e["type"] == "tip_over" for e in hi["events"])
-    assert any(e["type"] == "wheel_lift" for e in hi["events"])
+
+    def run(V, deg):
+        u = np.array([math.cos(math.radians(deg)), math.sin(math.radians(deg)), 0.0])
+        s.reset(WeatherInput(wind_canopy=lambda t: V * min(1, t / 2) * u, precip_kind="rain", precip_mm_h=5), person_xy=(30, 30))
+        return s.run(6.0, rain_facing)
+    assert 6.0 < v < 12.0 and all(not run(v - 0.5, d)["tipped"] for d in dirs)
+    hi = run(v + 4.0, 180)
+    assert hi["tipped"] and {"tip_over", "wheel_lift"} <= {e["type"] for e in hi["events"]}
 
 
 def test_level_canopy_survives_more_wind_than_tilted(cfg):

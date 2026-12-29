@@ -39,10 +39,10 @@ def static_loads(sim: CanopySim, wind: np.ndarray, pitch: float, roll: float) ->
     Fz = sum(f[2] for f in fs)
     px = sum(f[2] * p[0] - f[0] * p[2] for f, p in zip(fs, pts)) / Fz
     py = sum(f[2] * p[1] - f[1] * p[2] for f, p in zip(fs, pts)) / Fz
-    hx, hy = sim.geo.wheel_x, sim.geo.wheel_y
+    hx, hy = sim.geo.support_x, sim.geo.support_y
     margin = min(hx - abs(px), hy - abs(py))                    # >0이면 안 넘어짐 [m]
     Fh = np.array([sum(f[0] for f in fs[1:]), sum(f[1] for f in fs[1:])])
-    mu = sim.cfg["robot"]["wheels"]["friction"]
+    mu = sim.cfg["robot"]["wheels"]["friction"] / (math.sqrt(2) if sim.mecanum else 1.0)   # 메카넘은 45° 방향으로만 버팀
     normal = -Fz
     r = sim.cfg["robot"]["wheels"]["radius"]
     return {

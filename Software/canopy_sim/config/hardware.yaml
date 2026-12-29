@@ -1,0 +1,16 @@
+# 가상 로봇의 움직임을 실물 모터로 재현할 때의 설정. ★ 펄스 값은 전부 가정: 실물로 하나씩 맞춘 뒤 쓴다
+rate_hz: 50
+smooth_s: 0.10                 # 떨림 제거용 이동 평균
+still_ms: 0.01                 # 가상 베이스가 이보다 느리면 실물 바퀴는 완전히 멈춤
+still_rad_s: 0.02
+ramp_s: 3.0                    # 시작·끝에 중립에서 천천히 이동하는 시간
+serial: {baud: 115200}
+channels:
+  # 위치 서보. us_per_deg: 270° 서보가 500~2500 µs로 움직인다고 봄 (2000/270)
+  canopy_pitch: {center_us: 1500, us_per_deg: 7.41, sign: 1, min_us: 1240, max_us: 1760}    # ±35°
+  canopy_roll:  {center_us: 1500, us_per_deg: 7.41, sign: 1, min_us: 1240, max_us: 1760}
+  # 바퀴(무한 회전으로 개조한 서보). us_per_rad_s: 실제 회전 속도를 재서 맞춤. 오른쪽은 반대로 달리므로 sign -1
+  wheel_fl: {center_us: 1500, us_per_rad_s: 50.0, sign: 1, min_us: 1000, max_us: 2000}
+  wheel_fr: {center_us: 1500, us_per_rad_s: 50.0, sign: -1, min_us: 1000, max_us: 2000}
+  wheel_rl: {center_us: 1500, us_per_rad_s: 50.0, sign: 1, min_us: 1000, max_us: 2000}
+  wheel_rr: {center_us: 1500, us_per_rad_s: 50.0, sign: -1, min_us: 1000, max_us: 2000}

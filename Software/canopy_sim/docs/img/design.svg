@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 640" font-family="Malgun Gothic, sans-serif" font-size="14">
+<rect width="1180" height="640" fill="#ffffff"/>
+<text x="40" y="30" text-anchor="start" fill="#1d2530" font-weight="700" font-size="16">옆에서 본 모습 (앞 = 오른쪽)</text>
+<line x1="40" y1="560" x2="780" y2="560" stroke="#777" stroke-width="2" />
+<polygon points="340,220 728,183 730,560 295,560" fill="#4fc3f7" opacity="0.18"/>
+<polygon points="340,220 730,390 730,560 474,560" fill="#ff8f00" opacity="0.22"/>
+<rect x="250" y="510" width="160" height="40" fill="#5b6673" />
+<rect x="292" y="532" width="48" height="16" fill="#c62828" />
+<text x="244" y="536" text-anchor="end" fill="#1d2530" >추 18 kg (가상)</text>
+<circle cx="266" cy="545" r="15" fill="#23272e" stroke="#fff"/>
+<circle cx="394" cy="545" r="15" fill="#23272e" stroke="#fff"/>
+<rect x="324" y="100" width="12" height="410" fill="#7b8794" />
+<rect x="330" y="96" width="120" height="8" fill="#7b8794" />
+<circle cx="450" cy="100" r="9" fill="#ffc107" stroke="#333"/>
+<rect x="330" y="87" width="240" height="5" fill="#2f6fb3" />
+<rect x="336" y="210" width="14" height="18" fill="#111" />
+<circle cx="520" cy="244" r="22" fill="#d9b48f"/>
+<rect x="496" y="268" width="48" height="112" fill="#9aa3ad" rx="16"/>
+<rect x="506" y="380" width="28" height="176" fill="#5f6b7a" rx="10"/>
+<line x1="330" y1="70" x2="570" y2="70" stroke="#b3261e" stroke-width="1.2" />
+<line x1="330" y1="65" x2="330" y2="75" stroke="#b3261e" stroke-width="1.2" />
+<line x1="570" y1="65" x2="570" y2="75" stroke="#b3261e" stroke-width="1.2" />
+<text x="450" y="64" text-anchor="middle" fill="#b3261e" >캐노피 앞뒤 1.2 m (좌우 1.6 m)</text>
+<line x1="330" y1="136" x2="450" y2="136" stroke="#b3261e" stroke-width="1.2" />
+<line x1="330" y1="131" x2="330" y2="141" stroke="#b3261e" stroke-width="1.2" />
+<line x1="450" y1="131" x2="450" y2="141" stroke="#b3261e" stroke-width="1.2" />
+<text x="390" y="130" text-anchor="middle" fill="#b3261e" >팔 0.60 m</text>
+<line x1="250" y1="598" x2="410" y2="598" stroke="#b3261e" stroke-width="1.2" />
+<line x1="250" y1="593" x2="250" y2="603" stroke="#b3261e" stroke-width="1.2" />
+<line x1="410" y1="593" x2="410" y2="603" stroke="#b3261e" stroke-width="1.2" />
+<text x="330" y="592" text-anchor="middle" fill="#b3261e" >베이스 0.80 m (폭 0.70 m, 바퀴 포함 0.82 m)</text>
+<line x1="410" y1="166" x2="570" y2="166" stroke="#b3261e" stroke-width="1.2" />
+<line x1="410" y1="161" x2="410" y2="171" stroke="#b3261e" stroke-width="1.2" />
+<line x1="570" y1="161" x2="570" y2="171" stroke="#b3261e" stroke-width="1.2" />
+<text x="490" y="160" text-anchor="middle" fill="#b3261e" >베이스 앞으로 0.80 m</text>
+<text x="462" y="120" text-anchor="start" fill="#6d4c00" >회전축(2축) = 캐노피 무게중심 아래</text>
+<text x="354" y="200" text-anchor="start" fill="#1d2530" >카메라(세로)+ToF, 1.70 m, 46° 아래</text>
+<text x="580" y="490" text-anchor="start" fill="#0277bd" >파랑: 카메라 시야</text>
+<text x="580" y="514" text-anchor="start" fill="#c25e00" >주황: ToF 45°</text>
+<text x="790" y="30" text-anchor="start" fill="#1d2530" font-weight="700" font-size="16">위에서 본 모습 (앞 = 오른쪽)</text>
+<rect x="870.0" y="247.5" width="120.0" height="105.0" fill="#5b6673"/>
+<rect x="930" y="180.0" width="180.0" height="240.0" fill="#2f6fb3" opacity="0.25" stroke="#2f6fb3" stroke-width="2"/>
+<rect x="871.0" y="353.75" width="23" height="8" fill="#23272e"/>
+<line x1="876" y1="352" x2="888" y2="364" stroke="#ffb300" stroke-width="2" />
+<rect x="871.0" y="238.25" width="23" height="8" fill="#23272e"/>
+<line x1="876" y1="248" x2="888" y2="236" stroke="#ffb300" stroke-width="2" />
+<rect x="967.0" y="353.75" width="23" height="8" fill="#23272e"/>
+<line x1="972" y1="364" x2="984" y2="352" stroke="#ffb300" stroke-width="2" />
+<rect x="967.0" y="238.25" width="23" height="8" fill="#23272e"/>
+<line x1="972" y1="236" x2="984" y2="248" stroke="#ffb300" stroke-width="2" />
+<line x1="930" y1="300" x2="1020.0" y2="300" stroke="#ddd" stroke-width="6"/><circle cx="930" cy="300" r="6" fill="#fff"/><circle cx="1020.0" cy="300" r="7" fill="#ffc107" stroke="#333"/>
+<text x="790" y="450" text-anchor="start" fill="#1d2530" >검은 막대: 메카넘 바퀴 4개 (주황 선: 바닥에 닿은 롤러의 축)</text>
+<text x="790" y="472" text-anchor="start" fill="#1d2530" >노란 원: 캐노피 회전축 / 흰 점: 기둥</text>
+<text x="790" y="494" text-anchor="start" fill="#1d2530" >파란 사각형: 캐노피 (좌우가 더 넓음)</text>
+<text x="790" y="560" text-anchor="start" fill="#b3261e" >★ 치수·무게는 시뮬레이션 가정값</text>
+</svg>

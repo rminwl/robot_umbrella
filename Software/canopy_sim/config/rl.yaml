@@ -8,6 +8,7 @@ env:
   eval_seed_base: 2000000000       # 평가용 random 시드는 여기부터 → 학습과 겹치지 않음
   person_dist_range_m: [0.70, 0.95]  # 사람 위치: 로봇 중심에서 이 거리, 방향은 무작위
   robot_random_yaw: true
+  robot_variant: old               # 학습된 정책은 이전 베이스 기준. 새 베이스는 옆 이동이 있어 다시 학습해야 함
   action:
     tilt_max_deg: 30.0
     v_max_ms: 0.4                  # 가정: 로봇 최대 속도 (바퀴 무부하 속도 0.95 m/s보다 낮게)

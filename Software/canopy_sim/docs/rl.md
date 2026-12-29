@@ -1,5 +1,7 @@
 # 6단계: 제어와 학습
 
+> ★ 이 문서의 수치는 **이전 베이스**(`config/robot.yaml`의 `variants.old`) 기준입니다. 새 구조는 [`hardware_design.md`](hardware_design.md)를 보세요.
+
 ★ 로봇·센서·보상은 전부 가정값입니다 (`config/robot.yaml`, `config/rl.yaml`, `docs/assumptions.md` A55~A62).
 
 ## 1. 환경 (`src/canopy/rl/env.py`)

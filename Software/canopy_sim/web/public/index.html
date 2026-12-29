@@ -75,10 +75,22 @@
           <summary>물리 (MuJoCo)</summary>
           <div class="row"><label for="ctrl">제어</label>
             <select id="ctrl">
-              <option value="rain_facing">비·해 쪽으로 기울이기</option>
+              <option value="pose_aware" selected>자세 대응 (카메라+ToF)</option>
+              <option value="baseline">기존 기준 제어기 (카메라+ToF)</option>
+              <option value="rain_facing">비·해 쪽으로 기울이기 (이동 없음)</option>
               <option value="level">수평 유지</option>
               <option value="manual">고정 각도</option>
             </select></div>
+          <div class="row"><label for="posture">사람 자세</label>
+            <select id="posture">
+              <option value="sequence" selected>서기 → 의자 → 눕기</option>
+              <option value="stand">서기</option>
+              <option value="sit_chair">의자에 앉기</option>
+              <option value="sit_floor">바닥에 앉기</option>
+              <option value="lie">바로 눕기</option>
+              <option value="lie_side">옆으로 눕기</option>
+            </select></div>
+          <div class="row"><label for="facing">몸 방향</label><input id="facing" type="range" min="0" max="345" step="15" value="90"><output id="facing-out">90°</output></div>
           <div class="row ctrl-manual hidden"><label for="c-pitch">pitch</label><input id="c-pitch" type="range" min="-30" max="30" step="1" value="0"><output id="c-pitch-out">0°</output></div>
           <div class="row ctrl-manual hidden"><label for="c-roll">roll</label><input id="c-roll" type="range" min="-30" max="30" step="1" value="0"><output id="c-roll-out">0°</output></div>
           <div class="row"><label for="tilt-motor">기울기 모터</label>
@@ -87,7 +99,7 @@
               <option value="RDS5160">RDS5160 (후보, 사양 미확인)</option>
               <option value="RDS3235">RDS3235 (사양 확인)</option>
             </select></div>
-          <div class="row"><label for="sim-dur">길이</label><input id="sim-dur" type="range" min="10" max="120" step="10" value="60"><output id="sim-dur-out">60 s</output></div>
+          <div class="row"><label for="sim-dur">길이</label><input id="sim-dur" type="range" min="10" max="120" step="10" value="120"><output id="sim-dur-out">120 s</output></div>
           <div class="row"><label for="sim-on">물리 사용</label><input id="sim-on" type="checkbox" checked><button id="sim-run">물리 다시 계산</button></div>
         </details>
 

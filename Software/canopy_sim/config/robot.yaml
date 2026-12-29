@@ -3,12 +3,16 @@
 
 robot:
   position_xy: [0.0, 0.0]          # 가정
-  base:   {length: 0.60, width: 0.50, height: 0.25, ground_clearance: 0.05, mass: 8.0}   # 가정 [m, kg] (배터리·전장 포함)
-  wheels: {radius: 0.10, width: 0.05, mass: 0.3, x_offset: 0.20, friction: 0.9}          # 가정, 4개 (좌우 2쌍 스키드 조향)
-  pole:   {height: 2.00, radius: 0.03, mass: 1.5}                                         # 가정, 베이스 위 기둥
-  canopy: {length: 1.60, width: 1.20, thickness: 0.02, mass: 1.5}                         # 가정, 직사각형 (몸체 x 방향 길이)
+  # 2026-12-29 재설계: 넘어짐과 불필요한 동작(제자리 회전·앞뒤 왕복)을 없애는 구조 (근거: docs/hardware_design.md)
+  drive: mecanum                   # 네 바퀴 메카넘: 방향을 돌리지 않고 앞뒤·옆·대각선으로 이동
+  base:   {length: 0.80, width: 0.70, height: 0.20, ground_clearance: 0.05, mass: 30.0}  # [m, kg] 추(ballast) 포함
+  wheels: {radius: 0.075, width: 0.05, mass: 0.3, x_offset: 0.32, friction: 0.5}         # friction: 메카넘 롤러와 바닥 (가정)
+  pole:   {height: 2.05, radius: 0.03, mass: 1.5}                                         # 베이스 위 기둥
+  canopy: {length: 1.20, width: 1.60, thickness: 0.02, mass: 1.5}                         # 앞뒤 1.2 × 좌우 1.6 (누운 사람을 옆에서 덮음)
+  ballast: {mass: 18.0, x: -0.07, z: 0.10}                                                # base.mass 가운데 이만큼을 바닥에. x는 전체 무게중심이 베이스 중앙에 오는 값
   canopy_tilt_limit_deg: 30.0      # 가정, 2축 기울기 한계
   gimbal:
+    forward_m: 0.60                # 기둥에서 회전축까지 앞으로 나온 팔. 캐노피 앞 끝이 베이스보다 0.8 m 앞
     pivot_below_canopy: 0.05       # 가정: 회전축이 판 중심보다 이만큼 아래 [m]
     order: [pitch, roll]           # 기둥 → pitch(몸체 y축 둘레) → roll(pitch 뒤 x축 둘레) → 캐노피
     armature: 0.02                 # 가정: 감속기 때문에 커지는 회전 관성 [kg·m²]
@@ -57,7 +61,7 @@ servo_model:                       # 서보 내부 동작 모델 (가정)
   damping_ratio: 0.7               # 가정
   wheel_full_torque_error_rad_s: 1.0   # 가정: 바퀴 속도 오차 1 rad/s면 최대 토크
   hold_fail_error_deg: 2.0         # 가정: 토크 한계에 걸린 채 목표와 2° 이상 벌어지면 '버티지 못함'
-  tilt_cmd_rate_deg_s: 60.0        # 가정: 캐노피 목표각 변화 속도 제한 (서보 무부하 속도보다 느리게)
+  tilt_cmd_rate_deg_s: 30.0        # 캐노피 목표각 변화 속도 제한 (흔들림을 줄이려고 천천히)
 
 aero:                              # F = 0.5 ρ Cd A |v_rel| v_rel (MuJoCo 자체 바람·유체 힘은 끔)
   canopy_cd: 1.2                   # 가정: 평판 수직 흐름 Cd≈1.1~1.3 범위의 중간
@@ -78,6 +82,20 @@ sim:
   person_points: 400               # 사람 표면 표본점 수
 
 person:
-  position_xy: [0.70, 0.0]         # 가정, 로봇 옆에 서 있음
+  position_xy: [1.05, 0.0]         # 가정, 로봇 앞에 서 있음
   height: 1.70                     # 가정 [m]
   shoulder_width: 0.45             # 가정
+
+# 이전 베이스 (4바퀴 미끄럼 회전, 캐노피가 로봇 중앙 위). 이미 학습한 PPO 결과(docs/rl.md)와 비교를 재현할 때만 쓴다.
+variants:
+  old:
+    robot:
+      drive: skid
+      base: {length: 0.60, width: 0.50, height: 0.25, ground_clearance: 0.05, mass: 8.0}
+      wheels: {radius: 0.10, x_offset: 0.20, friction: 0.9}
+      pole: {height: 2.00}
+      canopy: {length: 1.60, width: 1.20}
+      gimbal: {forward_m: 0.0}
+      ballast: null
+    servo_model: {tilt_cmd_rate_deg_s: 60.0}
+    person: {position_xy: [0.70, 0.0]}
