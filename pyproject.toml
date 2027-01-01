@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "canopy"
+version = "0.1.0"
+description = "캐노피 로봇 시뮬레이션 및 풍향·풍속 전처리"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.169.1",
+    "gymnasium==1.4.0",
+    "httpx==0.29.0",
+    "matplotlib==3.11.2",
+    "mujoco==4.2.0",
+    "numpy==2.5.5",
+    "pandas>=3.1.2",
+    "pillow==13.0.0",
+    "pyserial==3.5",
+    "pyyaml==6.0.5",
+    "scipy==1.18.1",
+    "stable-baselines3==2.9.2",
+    "torch==2.16.0",
+    "tzdata==2026.6",
+    "uvicorn[standard]==0.58.0",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.setuptools.packages.find]
+where = ["Software/canopy_sim/src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["Software/canopy_sim/src"]
+testpaths = ["Software/canopy_sim/tests"]

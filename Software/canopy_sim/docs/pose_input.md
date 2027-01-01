@@ -51,12 +51,12 @@ FakePoseSource (시험용 가짜 사람) ─────────────
 
 ```powershell
 # 가짜 사람 (stand | walk | approach | sway | dropout | glitch | stale), 기준 제어기
-.\.venv\Scripts\python.exe -m canopy.sensors.live --scenario walk --controller baseline --duration 30
+uv run --locked python -m canopy.sensors.live --scenario walk --controller baseline --duration 30
 # UDP 입력 받기 (실제 시간으로 진행) + 다른 창에서 시험 송신
-.\.venv\Scripts\python.exe -m canopy.sensors.live --source udp --names mediapipe --duration 12
-.\.venv\Scripts\python.exe -m canopy.sensors.pose_input --duration 6 --names mediapipe
+uv run --locked python -m canopy.sensors.live --source udp --names mediapipe --duration 12
+uv run --locked python -m canopy.sensors.pose_input --duration 6 --names mediapipe
 # 기록 파일 재생
-.\.venv\Scripts\python.exe -m canopy.sensors.live --source jsonl --jsonl 기록.jsonl
+uv run --locked python -m canopy.sensors.live --source jsonl --jsonl 기록.jsonl
 ```
 
 결과: `outputs/live/<입력>_<시나리오>_<제어기>_commands.jsonl` (보낼 명령, `"dry_run": true`), `..._summary.json`.

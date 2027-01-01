@@ -52,10 +52,28 @@
 
 ## 설치
 
+### uv로 환경 구성하기 (Windows PowerShell)
+
+[uv 사용 가이드](../../uv_guide.html)는 저장소를 받은 뒤 브라우저에서 열어 보세요.
+uv와 Node.js를 설치하고 **저장소 루트**에서 실행합니다. 전처리 도구와 같은 루트 `.venv`를 사용합니다.
+
 ```powershell
+uv sync --locked --python 3.14
+npm.cmd ci --prefix Software/canopy_sim/web
+uv run --locked python -m canopy.server
+```
+
+서버가 시작되면 [시뮬레이션 화면](http://127.0.0.1:8000/)을 엽니다.
+이후 Python 의존성은 `uv sync --locked`로 동기화합니다.
+
+### pip로 환경 구성하기 (Python 3.12 이상, uv 사용 시 생략)
+
+```powershell
+cd Software/canopy_sim
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 .\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
+.\.venv\Scripts\python.exe -m pip install -e ../..
 cd web; npm install; cd ..
 ```
 
@@ -71,9 +89,12 @@ setx KMA_SERVICE_KEY "발급받은키"   # 새 터미널부터 적용
 
 ## 실행
 
+아래 예시는 `Software/canopy_sim`에서 실행합니다. pip 환경을 사용한다면 `uv run --locked python`을 해당 가상환경의 `python`으로 바꾸세요.
+
+
 ```powershell
-.\.venv\Scripts\python.exe -m canopy.server      # 브라우저로 http://127.0.0.1:8000
-.\.venv\Scripts\python.exe -m pytest -q          # 시험
+uv run --locked python -m canopy.server      # 브라우저로 http://127.0.0.1:8000
+uv run --locked python -m pytest -q          # 시험
 ```
 
 ### 3D 화면 (1~5단계)
@@ -92,7 +113,7 @@ setx KMA_SERVICE_KEY "발급받은키"   # 새 터미널부터 적용
 | `api_random` | 실제 날씨를 중심으로 크게 변형. 폭은 `--spread 0~1` |
 
 ```powershell
-.\.venv\Scripts\python.exe -m canopy.weather.plot_wind --mode random --seed 42 --duration 120
+uv run --locked python -m canopy.weather.plot_wind --mode random --seed 42 --duration 120
 ```
 
 같은 시드면 같은 날씨가 나옵니다. 결과는 `outputs/wind/`에 저장됩니다.
@@ -100,19 +121,19 @@ setx KMA_SERVICE_KEY "발급받은키"   # 새 터미널부터 적용
 ### 물리 분석 (5단계)
 
 ```powershell
-.\.venv\Scripts\python.exe -m canopy.physics.capability              # 풍속·풍향별 모터·넘어짐 한계
-.\.venv\Scripts\python.exe -m canopy.physics.episodes --n 100 --duration 60   # 무작위 돌풍 에피소드
+uv run --locked python -m canopy.physics.capability              # 풍속·풍향별 모터·넘어짐 한계
+uv run --locked python -m canopy.physics.episodes --n 100 --duration 60   # 무작위 돌풍 에피소드
 ```
 
 ### 제어와 학습 (6단계)
 
 ```powershell
 # 평가: baseline | level | ppo,  세트: random(평가) | val(검증) | api(기상청 6개 도시)
-.\.venv\Scripts\python.exe -m canopy.rl.evaluate --controller baseline --set random --n 120
-.\.venv\Scripts\python.exe -m canopy.rl.evaluate --controller baseline --set api --n 30 --time 2026-12-28T13:00+09:00
+uv run --locked python -m canopy.rl.evaluate --controller baseline --set random --n 120
+uv run --locked python -m canopy.rl.evaluate --controller baseline --set api --n 30 --time 2026-12-28T13:00+09:00
 # PPO 학습 (병렬 6개, 설정 config/rl.yaml). 300만 step에 약 1시간. --profile residual | v2
-.\.venv\Scripts\python.exe -m canopy.rl.train --profile residual --out outputs/rl/run2_residual
-.\.venv\Scripts\python.exe -m canopy.rl.evaluate --controller ppo --profile residual --model outputs/rl/run2_residual/checkpoints/ppo_999990_steps.zip --set random --n 120
+uv run --locked python -m canopy.rl.train --profile residual --out outputs/rl/run2_residual
+uv run --locked python -m canopy.rl.evaluate --controller ppo --profile residual --model outputs/rl/run2_residual/checkpoints/ppo_999990_steps.zip --set random --n 120
 ```
 
 학습된 모델(`outputs/`)은 git에 포함하지 않습니다. 필요하면 위 명령으로 다시 학습합니다.
@@ -123,10 +144,10 @@ ROS 2는 쓰지 않습니다. 이 도구는 실물 모터로 아무것도 보내
 
 ```powershell
 # 가짜 사람: stand | walk | approach | sway | dropout | glitch | stale
-.\.venv\Scripts\python.exe -m canopy.sensors.live --scenario walk --controller baseline --duration 30
+uv run --locked python -m canopy.sensors.live --scenario walk --controller baseline --duration 30
 # UDP(127.0.0.1:47800) 입력 받기 + 다른 창에서 시험 송신
-.\.venv\Scripts\python.exe -m canopy.sensors.live --source udp --names mediapipe --duration 12
-.\.venv\Scripts\python.exe -m canopy.sensors.pose_input --duration 6 --names mediapipe
+uv run --locked python -m canopy.sensors.live --source udp --names mediapipe --duration 12
+uv run --locked python -m canopy.sensors.pose_input --duration 6 --names mediapipe
 ```
 
 입력 형식과 처리 규칙은 [`docs/pose_input.md`](docs/pose_input.md)에 있습니다.
@@ -136,13 +157,13 @@ ROS 2는 쓰지 않습니다. 이 도구는 실물 모터로 아무것도 보내
 가상 로봇이 움직인 결과를 서보 명령으로 바꿉니다. `--port`를 주지 않으면 파일만 만듭니다. 설명: [`docs/hardware_design.md`](docs/hardware_design.md) 6절
 
 ```powershell
-.\.venv\Scripts\python.exe -m canopy.hardware.play --posture lie --seed 7
+uv run --locked python -m canopy.hardware.play --posture lie --seed 7
 ```
 
 ### 사람 추종 + 장애물 회피 (10단계)
 
 ```powershell
-.\.venv\Scripts\python.exe -m canopy.follow.evaluate      # 시나리오 A~D, 속도 측정, GIF → outputs/follow/
+uv run --locked python -m canopy.follow.evaluate      # 시나리오 A~D, 속도 측정, GIF → outputs/follow/
 ```
 
 설명과 결과: [`docs/follow.md`](docs/follow.md)

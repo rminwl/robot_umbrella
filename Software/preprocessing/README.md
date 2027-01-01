@@ -55,6 +55,15 @@
 
 ### 2. PC
 
+[uv 가이드](../../uv_guide.html)에 따라 저장소 루트에서 시뮬레이션과 전처리 환경을 함께 구성할 수 있습니다.
+
+```powershell
+uv sync --locked --python 3.14
+uv run --locked python Software/preprocessing/wind_logger.py selftest
+```
+
+아래 예시는 `Software/preprocessing`에서 실행합니다. uv 환경에서는 pip 설치를 생략하고 `python` 대신 `uv run --locked python`을 사용하세요.
+
 ```bash
 pip install pyserial pandas numpy matplotlib
 python wind_logger.py selftest                       # 매핑 검증 (펌웨어 자가 테스트 표와 비교)

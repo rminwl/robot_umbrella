@@ -96,7 +96,7 @@ ESP32: Arduino IDE에서 보드를 "ESP32 Dev Module"로 고르고 `firmware/esp
 
 ```bash
 # PC에서 명령 파일 만들기
-.\.venv\Scripts\python.exe -m canopy.hardware.play --posture lie --seed 7
+uv run --locked python -m canopy.hardware.play --posture lie --seed 7
 # Jetson에서 (저장소의 src 폴더 안, pip install numpy pyyaml pyserial)
 python3 -m canopy.hardware.play --csv random_7_lie.csv --port /dev/ttyUSB0            # 캐노피 2축만
 python3 -m canopy.hardware.play --csv random_7_lie.csv --port /dev/ttyUSB0 --wheels   # 바퀴까지
