@@ -6,10 +6,10 @@ UWB 태그와 2D LiDAR만으로 태그를 가진 사람을 따라가며 장애�
 ## 1. 실행
 
 ```powershell
-.\.venv\Scripts\python.exe -m canopy.follow.evaluate                    # A~D 시드 10개 + 속도 측정 + GIF (약 1분)
-.\.venv\Scripts\python.exe -m canopy.follow.evaluate --only scenarios --names BC --seeds 30 --seed0 400
-.\.venv\Scripts\python.exe -m canopy.follow.evaluate --only gif --names D
-.\.venv\Scripts\python.exe -m pytest -q tests/test_follow_sensors.py tests/test_follow_control.py
+uv run --locked python -m canopy.follow.evaluate                    # A~D 시드 10개 + 속도 측정 + GIF (약 1분)
+uv run --locked python -m canopy.follow.evaluate --only scenarios --names BC --seeds 30 --seed0 400
+uv run --locked python -m canopy.follow.evaluate --only gif --names D
+uv run --locked python -m pytest -q tests/test_follow_sensors.py tests/test_follow_control.py
 ```
 
 결과: `outputs/follow/` (git 제외). `runs.csv`, `classification.csv`, `speed.csv`, `A~D_seed0.gif`(2배속).

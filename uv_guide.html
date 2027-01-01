@@ -2,13 +2,13 @@
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>canopy_sim · uv 환경 설정 가이드</title>
+<title>Robot Umbrella · uv 환경 설정 가이드</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6f5;color:#173634;font:16px/1.75 "Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}main{max-width:860px;margin:auto;padding:32px 16px 60px}header,section{border-radius:18px;padding:clamp(18px,4vw,36px);margin:15px 0;background:white;border:1px solid #dae5e1}header{background:#103d39;color:white}small,b,a{color:#00695c}header small{color:#95efcd;letter-spacing:2px}h1,h2{line-height:1.35;margin:10px 0}h1{font-size:clamp(26px,5vw,40px)}h2{font-size:22px}p{margin:12px 0}pre{position:relative;background:#102b2d;color:#cef6df;padding:18px 18px 18px 16px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.8 Consolas,monospace}button{float:right;background:#dcf9ed;border:0;padding:6px 10px;border-radius:6px;cursor:pointer;margin-left:8px}dt{font-weight:bold;margin-top:12px}dd{margin:3px 0}nav a{margin-right:20px;display:inline-block}@media print{button,nav{display:none}section,pre{break-inside:avoid}pre,header,header small{color:black;background:white}}
 </style>
 <main>
 <header><small>ROBOT UMBRELLA / SOFTWARE</small>
-<h1>uv로 캐노피 시뮬레이션 시작하기</h1>
+<h1>시뮬레이션과 풍향·풍속 전처리 시작하기</h1>
 <p>Windows PowerShell · Python 3.12 이상 · CPU용 PyTorch<br>팀에서 확인한 환경은 Python 3.14입니다.</p></header>
 <nav><a href="#start">첫 설치</a><a href="#run">실행</a><a href="#team">팀 작업</a><a href="#help">문제 해결</a></nav>
 <section id="start"><small>01 / 첫 설치</small>
@@ -21,38 +21,41 @@ npm.cmd --version</pre>
 <pre>winget install --id astral-sh.uv -e</pre>
 <p><a href="https://docs.astral.sh/uv/getting-started/installation/">uv 설치 안내</a>에서 다른 운영체제용 설치 방법을 확인할 수 있습니다.</p>
 <h2>프로젝트 환경 만들기</h2>
-<p>저장소 최상위 폴더에서 실행합니다. 이미 canopy_sim 안에 있다면 첫 줄은 건너뜁니다.</p>
-<pre>Set-Location Software/canopy_sim
-uv sync --locked --python 3.14
-npm.cmd ci --prefix web</pre>
-<p>uv가 Python 라이브러리와 프로젝트를 .venv에 설치합니다. npm은 지도와 3D 화면에 필요한 Leaflet과 Three.js를 web/node_modules에 설치합니다. 첫 설치에는 인터넷 연결이 필요합니다.</p>
+<p>저장소 최상위 폴더에서 실행합니다. Design과 Software 폴더가 보이는 위치입니다. 이전 환경을 사용 중이면 터미널을 새로 열고 VS Code 인터프리터를 루트 .venv로 변경합니다.</p>
+<pre>uv sync --locked --python 3.14
+npm.cmd ci --prefix Software/canopy_sim/web</pre>
+<p>uv가 Python 라이브러리와 프로젝트를 .venv에 설치합니다. npm은 지도와 3D 화면에 필요한 Leaflet과 Three.js를 Software/canopy_sim/web/node_modules에 설치합니다. 첫 설치에는 인터넷 연결이 필요합니다.</p>
 </section>
 <section id="run"><small>02 / 평소 실행</small>
 <h2>시뮬레이션 열기</h2>
-<p>아래부터 모든 명령은 Software/canopy_sim에서 실행합니다. 가상환경은 uv가 자동으로 사용합니다.</p>
+<p>아래부터 모든 명령은 저장소 최상위 폴더에서 실행합니다. 가상환경은 uv가 자동으로 사용합니다.</p>
 <pre>uv run --locked python -m canopy.server</pre>
 <p>터미널을 열어 둔 채 <a href="http://127.0.0.1:8000/">로컬 시뮬레이션 화면</a>을 엽니다. 종료하려면 터미널에서 Ctrl+C를 누릅니다. 기상청 키가 없으면 예시 또는 무작위 날씨로 시험할 수 있습니다.</p>
+<h2>풍향·풍속 데이터 전처리</h2>
+<p>uv sync로 pandas, NumPy, Matplotlib, pySerial도 설치됩니다. 센서를 연결하지 않고 계산을 검증합니다.</p>
+<pre>uv run --locked python Software/preprocessing/wind_logger.py selftest</pre>
+<p>실제 ESP32 수집 및 CSV 분석은 Software/preprocessing/README.md를 참고하세요. 펌웨어에 필요한 ESP32 보드 지원과 Dynamixel2Arduino는 Arduino IDE에서 별도로 설치합니다.</p>
 <h2>설치 및 기능 검사</h2>
 <pre>uv pip check
 uv run --locked pytest -q</pre>
-<p>사람 추종과 장애물 회피를 별도로 평가하려면 다음 명령을 실행합니다. 결과는 outputs/follow에 저장됩니다.</p>
+<p>사람 추종과 장애물 회피를 별도로 평가하려면 다음 명령을 실행합니다. 결과는 Software/canopy_sim/outputs/follow에 저장됩니다.</p>
 <pre>uv run --locked python -m canopy.follow.evaluate</pre></section>
 <section id="team"><small>03 / 팀 작업</small>
 <h2>변경 사항을 받은 뒤</h2>
 <pre>uv sync --locked</pre>
-<p>web/package-lock.json이 바뀌면 npm.cmd ci --prefix web도 다시 실행합니다. npm ci는 기존 웹 의존성 폴더를 재구성합니다.</p>
+<p>Software/canopy_sim/web/package-lock.json이 바뀌면 npm.cmd ci --prefix Software/canopy_sim/web도 다시 실행합니다. npm ci는 기존 웹 의존성 폴더를 재구성합니다.</p>
 <h2>라이브러리 추가와 공유</h2>
 <p>아래는 명령 형식입니다. PACKAGE를 실제 패키지명으로 바꾸고 용도에 맞는 한 줄을 선택합니다.</p>
 <pre>uv add PACKAGE
 uv add --dev PACKAGE</pre>
 <p>첫 줄은 실행에 필요한 패키지, 둘째 줄은 테스트 등 개발 도구에 사용합니다. 테스트한 뒤 변경된 pyproject.toml과 uv.lock을 같은 커밋에 포함합니다. uv.lock은 uv가 생성합니다.</p>
-<p>uv 실행 파일, .venv, web/node_modules, outputs, .env와 API 키는 커밋하지 않습니다. 기존 requirements.lock.txt는 별도 pip 환경용이며 uv add로 자동 갱신되지 않습니다.</p></section>
+<p>uv 실행 파일, .venv, Software/canopy_sim/web/node_modules, outputs, .env와 API 키는 커밋하지 않습니다. 기존 Software/canopy_sim/requirements.lock.txt는 별도 pip 환경용이며 uv add로 자동 갱신되지 않습니다.</p></section>
 <section id="help"><small>04 / 문제 해결</small>
 <h2>실행이 안 될 때</h2>
 <dl><dt>uv 명령을 찾을 수 없음</dt><dd>설치 후 PowerShell이나 VS Code를 완전히 다시 열고 Get-Command uv로 경로를 확인합니다.</dd>
 <dt>canopy 모듈을 찾을 수 없음</dt><dd>현재 폴더에 pyproject.toml과 uv.lock이 있는지 확인하고 uv sync --locked를 실행합니다. VS Code의 Python 인터프리터는 .venv\Scripts\python.exe를 선택합니다.</dd>
 <dt>잠금 파일이 오래됐다는 메시지</dt><dd>같은 커밋에서 두 설정 파일을 받았는지 확인합니다. 의존성을 수정한 담당자는 uv lock으로 파일을 갱신하고 변경 내용을 검토합니다.</dd>
-<dt>지도나 3D 화면이 비어 있음</dt><dd>npm.cmd ci --prefix web의 성공 여부를 확인하고 서버를 재시작합니다. 화면은 로컬 서버 주소로 엽니다.</dd>
+<dt>지도나 3D 화면이 비어 있음</dt><dd>npm.cmd ci --prefix Software/canopy_sim/web의 성공 여부를 확인하고 서버를 재시작합니다. 화면은 로컬 서버 주소로 엽니다.</dd>
 <dt>8000번 포트가 이미 사용 중</dt><dd>아래 명령으로 실행한 뒤 <a href="http://127.0.0.1:8001/">8001번 화면</a>을 엽니다.</dd></dl>
 <pre>uv run --locked python -m canopy.server --port 8001</pre></section>
 </main>
