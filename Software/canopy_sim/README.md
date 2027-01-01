@@ -52,10 +52,27 @@
 
 ## 설치
 
+### uv로 환경 구성하기 (Windows PowerShell)
+
+[uv 사용 가이드](docs/uv_guide.html)는 저장소를 받은 뒤 브라우저에서 열어 보세요.
+uv와 Node.js를 설치하고 `Software/canopy_sim`에서 실행합니다.
+
+```powershell
+uv sync --locked --python 3.14
+npm.cmd ci --prefix web
+uv run --locked python -m canopy.server
+```
+
+서버가 시작되면 [시뮬레이션 화면](http://127.0.0.1:8000/)을 엽니다.
+이후 Python 의존성은 `uv sync --locked`로 동기화합니다.
+
+### pip로 환경 구성하기 (Python 3.12 이상, uv 사용 시 생략)
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 .\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
+.\.venv\Scripts\python.exe -m pip install -e .
 cd web; npm install; cd ..
 ```
 
