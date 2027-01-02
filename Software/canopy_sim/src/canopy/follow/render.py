@@ -29,6 +29,9 @@ def render_gif(result: dict, robot_cfg: dict, path: Path, every: int = 2, fps: i
     box = lambda x0, x1, y: np.array([[x0, -y], [x1, -y], [x1, y], [x0, y]])
     base = box(-r["base"]["length"] / 2, r["base"]["length"] / 2, g.wheel_y + r["wheels"]["width"] / 2)
     canopy = box(cx - can["length"] / 2, cx + can["length"] / 2, can["width"] / 2)
+    if can.get("shape") == "dome":
+        th = np.linspace(0, 2 * np.pi, 48, endpoint=False)
+        canopy = np.array([cx, 0.0]) + can["length"] / 2 * np.stack([np.cos(th), np.sin(th)], 1)
     # GIF 색을 고정한다 (프레임마다 색을 새로 고르면 분류 색이 조금씩 바뀜)
     rgb = lambda h: np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], float)
     main = [rgb(h) for h in (*COLORS.values(), *STATE_COLORS.values(), "#D9C7A8", "#BBBBBB", "#CC79A7", "#E1F0FB")]

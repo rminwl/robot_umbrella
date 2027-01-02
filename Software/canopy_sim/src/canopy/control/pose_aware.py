@@ -19,6 +19,7 @@ from scipy.sparse.csgraph import dijkstra
 
 from ..awning.awning import front_pitch_limit
 from ..physics.model import geometry
+from ..umbrella.dome import dome_size, rear_pitch_limit, shadow_margin
 from ..physics.person import JOINT_NAMES, SEGMENTS_REF
 from .baseline import BaselineController, _wrap
 from .geometry import tilt_for_normal
@@ -79,6 +80,8 @@ class PoseAwareController(BaselineController):
         self.pivot_z, self.off = g.base_center_z + g.pivot_z_rel, g.canopy_offset
         self.gx, self.fwd = g.gimbal_x, g.canopy_fwd
         self.half = np.array([r["canopy"]["length"], r["canopy"]["width"]]) / 2
+        self.dome = dome_size(robot_cfg)
+        self.rear_lim = rear_pitch_limit(robot_cfg) if self.dome else None
         self.cfg, self.aw = robot_cfg, r.get("awning")
         self.hx = max(r["base"]["length"] / 2, g.wheel_x + r["wheels"]["radius"])
         self.hy, self.pole_r = g.wheel_y + r["wheels"]["width"] / 2, r["pole"]["radius"]
@@ -146,6 +149,11 @@ class PoseAwareController(BaselineController):
         t = ((c * n).sum(1) - pts @ n.T) / den[..., None, :]              # (..., N, K)
         soft = self.q["edge_soft_m"]
         out = (t > 0).astype(float)
+        if self.dome:                                                     # 둥근 우산: 높이마다 원 단면을 지나는지
+            q = [pts @ e.T + t * (d @ e.T)[..., None, :] - (c * e).sum(1) for e in (ex, ey)]
+            s = [((d @ e.T) / den)[..., None, :] for e in (ex, ey)]
+            out *= np.clip(shadow_margin(*q, *s, *self.dome) / soft + 0.5, 0, 1)
+            return np.einsum("...nk,n->...k", out, w)
         for e, h in ((ex, self.half[0]), (ey, self.half[1])):
             q = pts @ e.T + t * (d @ e.T)[..., None, :] - (c * e).sum(1)
             out *= np.clip((h - np.abs(q)) / soft + 0.5, 0, 1)
@@ -160,6 +168,8 @@ class PoseAwareController(BaselineController):
         out = np.array(out)
         if self.aw:
             out[:, 0] = np.minimum(out[:, 0], self.fwd_lim)
+        if self.dome:
+            out[:, 0] = np.maximum(out[:, 0], -self.rear_lim)
         return out
 
     # ------------------------------------------------------------------ 위치 계획

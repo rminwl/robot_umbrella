@@ -1,6 +1,8 @@
 # 추가 설계안: awning (어닝형)
 
-기존 설계([`design_umbrella.md`](../umbrella/design_umbrella.md))와 나란히 비교하기 위한 설계안입니다. 기본 설계는 바뀌지 않았고, `variant`를 지정할 때만 쓰입니다.
+기존 설계([`design_umbrella.md`](../umbrella/design_umbrella.md))와 나란히 비교하기 위한 설계안입니다. `variant`를 지정할 때만 쓰입니다.
+
+> 이 문서의 '기존'은 **평평한 판 캐노피**(`flat`)입니다. 2027-01-02에 기본 설계가 둥근 우산으로 바뀌었고, 둥근 우산까지 넣은 비교는 [`design_umbrella.md`](../umbrella/design_umbrella.md) 0절에 있습니다.
 
 > ★ 시뮬레이션 결과입니다. 무게, 마찰, 천 장력, 제동력은 가정값입니다 ([`assumptions.md`](../assumptions.md) A75~A85).
 
@@ -116,7 +118,7 @@ A~D에서는 사람이 계속 걸어 제동기가 거의 걸리지 않습니다.
 
 ```powershell
 .\.venv\Scripts\python.exe -m canopy.server                                  # 물리 > 설계에서 awning 선택
-.\.venv\Scripts\python.exe -m canopy.physics.compare_designs                 # 5절 (약 3분 30초)
+.\.venv\Scripts\python.exe -m canopy.physics.compare_designs --designs flat awning   # 5절 (약 3분 30초)
 .\.venv\Scripts\python.exe -m canopy.follow.evaluate --only scenarios --variant awning [--names E] [--release 1.5]
 .\.venv\Scripts\python.exe -m canopy.awning.awning_design                   # 1단계 계산 (원안과 해결안)
 .\.venv\Scripts\python.exe -m canopy.awning.awning_options                  # 두 갈래, 제동기, 3절의 표

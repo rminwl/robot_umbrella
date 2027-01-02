@@ -25,8 +25,9 @@
 | 9 | 로봇 구조 재설계(메카넘 베이스, 앞으로 낸 캐노피)와 실물 모터 재생 | 시뮬레이션만, 실물 미시험 | [`design_umbrella.md`](docs/umbrella/design_umbrella.md) |
 | 10 | 사람 추종 + 장애물 회피 (UWB 태그 + 2D LiDAR) | 시뮬레이션만, 실물 미시험 | [`follow.md`](docs/follow.md) |
 | 11 | 추가 설계안 awning(어닝형): 펼침 캐노피 + 제동기, 기존 설계와 비교 | 시뮬레이션만 | [`design_awning.md`](docs/awning/design_awning.md) |
+| 12 | 기본 캐노피를 둥근 우산(umbrella)으로 변경하고 제동기 추가, 평평한 판은 `flat`으로 보존 | 시뮬레이션만 | [`design_umbrella.md`](docs/umbrella/design_umbrella.md) 0절 |
 
-시험: `pytest` 332개 통과 (2027-01-02).
+시험: `pytest` 341개 통과 (2027-01-02).
 
 ## 주요 결과
 

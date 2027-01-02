@@ -60,17 +60,17 @@ class BrakeSequencer:
 
 
 class WithBrake:
-    """제어기(sim → 명령 dict)를 감싸 제동기 순서를 붙인다. run_scenario가 어닝형에서 쓴다."""
+    """제어기(sim → 명령 dict)를 감싸 제동기 순서를 붙인다. run_scenario가 제동기가 있는 설계에서 쓴다."""
 
     def __init__(self, ctrl, sim):
-        self.ctrl, self.seq = ctrl, BrakeSequencer(sim.awning.b["engage_after_s"])
+        self.ctrl, self.seq = ctrl, BrakeSequencer(sim.brake.b["engage_after_s"])
 
     def __call__(self, sim) -> dict:
         c = dict(self.ctrl(sim))
         yaw, (vx, vy) = sim.yaw(), sim.data.qvel[:2]
         co, s = math.cos(yaw), math.sin(yaw)
         v, brake = self.seq.update(sim.t, sim.control_dt, (c.get("v", 0.0), c.get("vy", 0.0), c.get("yaw_rate", 0.0)),
-                                   (co * vx + s * vy, -s * vx + co * vy, sim.data.qvel[5]), sim.awning.released)
+                                   (co * vx + s * vy, -s * vx + co * vy, sim.data.qvel[5]), sim.brake.released)
         c["v"], c["vy"], c["yaw_rate"] = v
         c["brake"] = brake
         return c

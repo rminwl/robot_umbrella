@@ -1,0 +1,5 @@
+# 평평한 직사각형 판 캐노피 (2027-01-02까지의 기본 설계). 이전 결과를 재현하고 비교할 때 쓴다.
+# umbrella/robot.yaml 위에 덮어쓰는 값만 적는다.
+robot:
+  brake: null                                                       # 제동기 없음
+  canopy: {shape: flat, length: 1.20, width: 1.60}                 # 앞뒤 1.2 × 좌우 1.6 (누운 사람을 옆에서 덮음)

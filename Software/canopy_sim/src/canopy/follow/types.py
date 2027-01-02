@@ -38,7 +38,7 @@ class Command:
     vx: float = 0.0
     vy: float = 0.0
     yaw_rate: float = 0.0
-    brake: bool = False            # 제동기 체결 명령 (어닝형만)
+    brake: bool = False            # 제동기 체결 명령 (제동기가 있는 설계만)
 
 
 class SensorSource(Protocol):

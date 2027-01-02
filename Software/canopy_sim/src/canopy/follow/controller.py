@@ -7,7 +7,7 @@ from collections import deque
 import numpy as np
 
 from ..config import load_yaml, robot_config
-from ..awning.brake import BrakeSequencer
+from ..control.brake import BrakeSequencer
 from ..control.safety import SafetyShield
 from ..physics.person import JOINT_NAMES, joints_local
 from .classifier import PersonClassifier

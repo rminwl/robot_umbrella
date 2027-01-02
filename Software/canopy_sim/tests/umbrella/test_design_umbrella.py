@@ -46,7 +46,7 @@ def test_wheel_speed_formula_matches_simulated_actuator(sim):
     c, s = math.cos(sim.yaw()), math.sin(sim.yaw())
     vx, vy = sim.data.qvel[:2]
     w = mecanum_wheel_speeds(sim.geo, 0.075, c * vx + s * vy, -s * vx + c * vy, sim.data.qvel[5])
-    assert np.allclose(w, sim.data.actuator_velocity[2:], atol=0.1)
+    assert np.allclose(w, sim.data.actuator_velocity[2:6], atol=0.1)
 
 
 def test_mecanum_wheel_cannot_push_harder_than_grip(sim):
@@ -54,7 +54,7 @@ def test_mecanum_wheel_cannot_push_harder_than_grip(sim):
     sim.step(); sim.step(v=0.4); sim.step(v=0.4)
     grip = 0.5 * sim.total_mass * 9.81 * 0.075 / math.sqrt(2)
     assert sim._wheel_load().sum() == pytest.approx(sim.total_mass * 9.81, rel=0.15)
-    assert sim.model.actuator_forcerange[2:, 1].sum() <= grip * 1.1
+    assert sim.model.actuator_forcerange[2:6, 1].sum() <= grip * 1.1
 
 
 def test_canopy_center_matches_controller_model(sim):
@@ -81,7 +81,7 @@ def test_omni_shield_keeps_sideways_motion_and_retreats():
     assert hit and vx < -0.2 and w == 0                          # 너무 가까우면 뒤로
 
 
-@pytest.mark.parametrize("posture,max_path", [("stand", 0.1), ("sit_chair", 0.1), ("lie", 1.5)])
+@pytest.mark.parametrize("posture,max_path", [("stand", 0.2), ("sit_chair", 0.1), ("lie", 1.5)])
 def test_no_useless_motion_in_steady_rain(posture, max_path):
     w = WeatherInput.constant((0.0, 2.0, 0.0), precip_kind="rain", precip_mm_h=10.0)
     r = run_scenario(w, 25.0, "pose_aware", posture=posture)

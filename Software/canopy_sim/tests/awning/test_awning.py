@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from canopy.config import load_yaml, robot_config
-from canopy.awning.brake import BrakeSequencer
+from canopy.control.brake import BrakeSequencer
 from canopy.control.geometry import tilt_for_normal
 from canopy.control.pose_aware import PoseAwareController
 from canopy.awning.awning import front_pitch_limit
@@ -38,7 +38,7 @@ def go(sim, n, **k):
 
 def test_default_design_has_no_awning_parts():
     s = CanopySim(exposure=False)
-    assert s.awning is None and s.model.nu == 6 and s.total_mass == pytest.approx(35.0) and s.gimbal_order == "pr"
+    assert s.awning is None and s.model.nu == 7 and s.total_mass == pytest.approx(36.5) and s.gimbal_order == "pr"
     assert "ext_m" not in s.step()
 
 
@@ -54,7 +54,7 @@ def test_extension_changes_area_and_center_of_mass_but_not_total_mass(sim):
 
 def test_full_extension_covers_the_same_area_as_the_current_design(sim):
     sim.reset(WeatherInput.constant(), ext=1.2)
-    c = CanopySim(exposure=False)
+    c = CanopySim(robot_config("flat"), exposure=False)
     c.reset(WeatherInput.constant())
     assert np.allclose(sim.data.geom_xpos[sim.g_canopy], c.data.geom_xpos[c.g_canopy], atol=1e-6)
     assert np.allclose(sim.model.geom_size[sim.g_canopy], c.model.geom_size[c.g_canopy])
@@ -98,7 +98,7 @@ def test_brake_holds_and_blocks_wheels_until_released(sim):
     assert sim._wheel_load().sum() > 0                          # 바퀴가 바닥에서 뜨지 않음
     assert go(sim, 10, brake=False, v=0.3)["brake"] == "releasing" and np.linalg.norm(sim.data.qpos[:2] - x) < 0.01
     go(sim, 75, v=0.3)
-    assert sim.awning.released and sim.data.qpos[0] - x[0] > 0.1
+    assert sim.brake.released and sim.data.qpos[0] - x[0] > 0.1
 
 
 def test_brake_sequence():
@@ -175,14 +175,14 @@ def test_follow_command_is_zero_until_release_is_confirmed():
     assert held > 20 and np.linalg.norm(first[-1] - first[0]) < 0.02               # 막힌 명령을 이동한 것으로 계산하지 않음
 
 
-def test_default_design_results_are_unchanged():
-    """variant를 지정하지 않은 결과는 어닝형을 넣기 전(2027-01-02)과 같아야 한다."""
+def test_flat_design_results_are_unchanged():
+    """평평한 판(flat)의 결과는 어닝형과 둥근 우산을 넣기 전(2027-01-02)과 같아야 한다."""
     from canopy.follow.runner import run
     from canopy.weather.scenario import make_scenario
-    run_scenario(make_scenario("random", 2000001019, 37.5665, 126.9780), 12.0, "pose_aware", posture="lie", seed=2000001019)
-    L = get_sim(None).log[-1]
+    run_scenario(make_scenario("random", 2000001019, 37.5665, 126.9780), 12.0, "pose_aware", posture="lie", seed=2000001019, variant="flat")
+    L = get_sim(None, "flat").log[-1]
     assert np.allclose(L["base_xyz"], [0.1022, 1.7958, 0.15], atol=2e-3) and np.allclose(L["tilt_q_deg"], [-0.011, -20.038], atol=0.05)
-    r = run("B", 1)
+    r = run("B", 1, variant="flat")
     assert r["cover"] == pytest.approx(0.88123, abs=1e-4) and r["min_person_m"] == pytest.approx(0.32861, abs=1e-3) and "brake_s" not in r
 
 

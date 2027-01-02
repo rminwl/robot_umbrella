@@ -118,8 +118,9 @@ def test_shield_sees_torso_between_joints():
     assert sh.gap(J) < 0.60 - 0.30 - 0.15 + 0.01
 
 
-def test_coverage_model_matches_ray_casting(sim):
-    c = PoseAwareController(RL, RC)
+def test_coverage_model_matches_ray_casting():
+    flat = robot_config("flat")                                 # 둥근 우산은 tests/umbrella/test_dome.py에서 같은 점끼리 비교
+    sim, c = CanopySim(flat), PoseAwareController(RL, flat)
     from canopy.control.pose_aware import body_points
     d = np.array([0.2, -0.1, 1.0]); d /= np.linalg.norm(d)
     for p in POSTURES:

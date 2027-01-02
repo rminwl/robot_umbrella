@@ -73,7 +73,7 @@ def final_static() -> dict:
     from ..physics.design import DIRS, poses
     from ..physics.sim import CanopySim
     out, V2 = {}, SPEEDS ** 2
-    for name, v, exts in (("current", None, (None,)), ("awning", "awning", (0.0, 0.6, 1.2))):
+    for name, v, exts in (("current", "flat", (None,)), ("awning", "awning", (0.0, 0.6, 1.2))):
         cfg = robot_config(v)
         sim = CanopySim(cfg, exposure=False)
         st = stalls(cfg)
@@ -97,7 +97,7 @@ def final_static() -> dict:
 
 
 def main() -> dict:
-    cfg = robot_config()
+    cfg = robot_config("flat")
     res = {"options": {n: option(cfg, *o) for n, o in OPTIONS.items()}, "mass_sensitivity": {}, "brake": brake(cfg, 0.20, stalls(cfg)["RDS51150"])}
     for n, o in list(OPTIONS.items())[:1] + list(OPTIONS.items())[2:]:
         for tag, sc in (("전부 +30 %", {k: 1.3 for k in MASS_KEYS}), ("전부 -30 %", {k: 0.7 for k in MASS_KEYS}),

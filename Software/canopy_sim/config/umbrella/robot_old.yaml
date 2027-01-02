@@ -5,8 +5,9 @@ robot:
   base: {length: 0.60, width: 0.50, height: 0.25, ground_clearance: 0.05, mass: 8.0}
   wheels: {radius: 0.10, x_offset: 0.20, friction: 0.9}
   pole: {height: 2.00}
-  canopy: {length: 1.60, width: 1.20}
+  canopy: {shape: flat, length: 1.60, width: 1.20}
   gimbal: {forward_m: 0.0}
   ballast: null
+  brake: null
 servo_model: {tilt_cmd_rate_deg_s: 60.0}
 person: {position_xy: [0.70, 0.0]}

@@ -38,6 +38,7 @@ servo_model:                       # 서보 내부 동작 모델 (가정)
 
 aero:                              # F = 0.5 ρ Cd A |v_rel| v_rel (MuJoCo 자체 바람·유체 힘은 끔)
   canopy_cd: 1.2                   # 가정: 평판 수직 흐름 Cd≈1.1~1.3 범위의 중간
+  canopy_cd_concave: 1.3           # 가정: 둥근 우산의 오목한 아래쪽으로 바람이 들어올 때 (umbrella만)
   pole_cd: 1.2                     # 가정: 원기둥 (Re~1e4)
   base_cd: 1.05                    # 가정: 직육면체
   # 압력 중심: 판 중심에서 바람이 들어오는 쪽 가장자리 방향으로 cp_max_frac·코드 × cos(받음각)만큼 이동.

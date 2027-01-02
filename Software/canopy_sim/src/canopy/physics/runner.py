@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 import time
 
-from ..awning.brake import WithBrake
+from ..control.brake import WithBrake
 from ..config import robot_config
 from ..control.simple import make_controller
 from .person import segments_from_joints
@@ -47,7 +47,7 @@ def _run(sc, duration_s: float, controller: str = "rain_facing", pitch_deg: floa
             sim.min_person_dist = float("inf")
     loop = PoseLoop(sim, controller, tilt_motor, seed, sensor) if controller in SENSOR_CONTROLLERS else None
     ctrl = loop or make_controller(controller, pitch_deg, roll_deg)
-    if sim.awning:
+    if sim.brake:
         ctrl = WithBrake(ctrl, sim)
     every = max(1, int(round(frame_dt / sim.control_dt)))
     frames = []
@@ -67,7 +67,9 @@ def _run(sc, duration_s: float, controller: str = "rain_facing", pitch_deg: floa
                 fr["dry_area"] = round(ex.dry_area_ratio, 4)
                 fr["groups"] = ex.by_group
             if sim.awning:
-                fr.update(ext_m=rec["ext_m"], brake=rec["brake"])
+                fr["ext_m"] = rec["ext_m"]
+            if sim.brake:
+                fr["brake"] = rec["brake"]
             if motion:
                 fr["posture"] = motion.label(sim.t)
                 if posture == "sequence" or not frames:

@@ -118,7 +118,7 @@ def test_deskew_removes_motion_smear():
     raw = deskew(P, np.full(len(P), scan.t[-1]), od)[lab == OBSTACLE]
     e = lambda q: np.abs(q[:, 0] - np.polyval(np.polyfit(q[:, 1], q[:, 0], 1), q[:, 1])).max()    # 벽이 직선으로 보이는지
     assert e(W) < 0.03 and e(raw) > 2 * e(W)
-    assert np.abs(W[:, 0] - 2.9).max() < 0.12                    # 0.4초 동안 쌓인 이동 추정 오차 포함
+    assert np.abs(W[:, 0] - 2.9).max() < 0.15                    # 0.4초 동안 쌓인 이동 추정 오차 포함 (로봇이 무거울수록 출발이 늦어 커짐: 36.5 kg에서 0.124)
 
 
 @pytest.mark.parametrize("v", [0.2, 0.4, 0.8])

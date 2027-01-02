@@ -12,6 +12,8 @@ import numpy as np
 
 from ..config import robot_config
 from ..awning import awning as aw
+from ..umbrella import dome
+from . import brake
 from .person import joints_local, segments_from_joints
 
 TILT_JOINTS = ["canopy_pitch", "canopy_roll"]
@@ -24,7 +26,7 @@ class Geometry:
     wheel_y: float
     wheel_x: float
     pivot_z_rel: float          # 베이스 중심 → 짐벌 회전축
-    canopy_offset: float        # 회전축 → 판 중심
+    canopy_offset: float        # 회전축 → 판 중심 (둥근 우산은 테두리 면의 중심)
     total_mass: float
     gimbal_x: float = 0.0       # 기둥 → 회전축 (앞쪽)
     canopy_fwd: float = 0.0     # 회전축 → 판 중심 (판의 앞쪽)
@@ -39,7 +41,9 @@ def geometry(cfg: dict) -> Geometry:
     extra = 0.0
     if "awning" in r:
         a = r["awning"]
-        extra = sum(a[k] for k in ("cassette_kg", "arms_kg", "bar_kg", "neck_kg", "fork_kg")) + aw.fabric_kg(r, can["length"]) + r["brake"]["mass_kg"] + 0.2
+        extra = sum(a[k] for k in ("cassette_kg", "arms_kg", "bar_kg", "neck_kg", "fork_kg")) + aw.fabric_kg(r, can["length"]) + 0.2
+    if r.get("brake"):
+        extra += r["brake"]["mass_kg"]
     return Geometry(
         base_center_z=bz,
         wheel_y=b["width"] / 2 + w["width"] / 2 + 0.01,
@@ -110,15 +114,19 @@ def build_mjcf(cfg: dict | None = None, obstacles: list[dict] | None = None) -> 
     elif g.gimbal_x > 0:
         extra += (f'<geom name="arm" type="capsule" fromto="{_f(0, 0, g.pivot_z_rel, g.gimbal_x, 0, g.pivot_z_rel)}" size="0.02" '
                   f'mass="{ARM_KG_PER_M * g.gimbal_x}" contype="0" conaffinity="0" group="1"/>')
+    if r.get("brake") and not awning:                           # 어닝형은 fixed_xml에 들어 있음
+        extra += brake.body_xml(r["brake"], g.base_center_z)
     pole_top = r["awning"]["neck_z_m"] - g.base_center_z if awning else g.pivot_z_rel
+    is_dome = dome.dome_size(cfg) is not None
+    plate = dome.geoms_xml(cfg, g.canopy_fwd, g.canopy_offset) if is_dome else f"""<geom name="canopy" type="box" pos="{_f(g.canopy_fwd, 0, g.canopy_offset)}" size="{_f(can['length'] / 2, can['width'] / 2, can['thickness'] / 2)}"
+                mass="{can['mass']}" contype="0" conaffinity="0" group="1" rgba="0.15 0.35 0.65 1"/>"""
     moving = aw.moving_xml(cfg, lim) if awning else f"""
       <body name="gimbal" pos="{_f(g.gimbal_x, 0, g.pivot_z_rel)}">
         <joint name="canopy_pitch" type="hinge" axis="0 1 0" range="{-lim} {lim}" armature="{gim['armature']}" damping="{gim['damping']}"/>
         <geom name="gimbal" type="sphere" size="0.04" mass="0.2" contype="0" conaffinity="0" group="1" rgba="0.3 0.3 0.3 1"/>
         <body name="canopy" pos="0 0 0">
           <joint name="canopy_roll" type="hinge" axis="1 0 0" range="{-lim} {lim}" armature="{gim['armature']}" damping="{gim['damping']}"/>
-          <geom name="canopy" type="box" pos="{_f(g.canopy_fwd, 0, g.canopy_offset)}" size="{_f(can['length'] / 2, can['width'] / 2, can['thickness'] / 2)}"
-                mass="{can['mass']}" contype="0" conaffinity="0" group="1" rgba="0.15 0.35 0.65 1"/>
+          {plate}
         </body>
       </body>"""
     wheel_z = w["radius"] - g.base_center_z
@@ -161,7 +169,7 @@ def build_mjcf(cfg: dict | None = None, obstacles: list[dict] | None = None) -> 
 
     return f"""<mujoco model="canopy_robot">
   <compiler angle="degree" autolimits="true"/>
-  <option timestep="{sim['timestep_s']}" gravity="0 0 -9.81" density="0" viscosity="0" wind="0 0 0" integrator="implicitfast"/>
+  <option timestep="{sim['timestep_s']}" gravity="0 0 -9.81" density="0" viscosity="0" wind="0 0 0" integrator="implicitfast"/>{dome.asset_xml(cfg) if is_dome else ""}
   <worldbody>
     <light pos="0 0 6" dir="0 0 -1"/>
     <geom name="floor" type="plane" size="20 20 0.1" friction="{w['friction']} 0.005 0.0001" group="0" rgba="0.45 0.5 0.4 1"/>
@@ -180,6 +188,6 @@ def build_mjcf(cfg: dict | None = None, obstacles: list[dict] | None = None) -> 
   </worldbody>
   <actuator>
     {''.join(f'<general name="{n}" joint="{n}" gaintype="fixed" biastype="affine" gainprm="1" biasprm="0 -1 0" forcerange="-1 1"/>' for n in TILT_JOINTS)}
-    {wheel_act}{aw.actuator_xml() if awning else ""}
+    {wheel_act}{aw.ACTUATOR_XML if awning else ""}{brake.ACTUATOR_XML if r.get("brake") else ""}
   </actuator>{aw.EQUALITY_XML if awning else ""}
 </mujoco>"""

@@ -17,7 +17,7 @@ def load_yaml(name: str, config_dir: Path | None = None) -> dict[str, Any]:
 
 
 # 기본(umbrella) 설계 위에 덮어쓰는 설계안
-VARIANTS = {"awning": "awning/robot.yaml", "old": "umbrella/robot_old.yaml"}
+VARIANTS = {"flat": "umbrella/robot_flat.yaml", "awning": "awning/robot.yaml", "old": "umbrella/robot_old.yaml"}
 
 
 def _merge(a: dict, b: dict) -> None:

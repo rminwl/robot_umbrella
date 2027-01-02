@@ -1,7 +1,7 @@
 # 새 설계 awning: umbrella/robot.yaml 위에 덮어쓰는 값만 적는다 (여기 없는 값은 umbrella와 같음).
 # 어닝형: 카세트에서 천을 앞으로 펼치는 설계 (docs/awning/design_awning.md). 기본 설계와 비교용. 무게·마찰·장력은 가정 (A75~A85)
 robot:
-  canopy: {length: 1.20, width: 1.60, forward_m: 0.40, mass: 0.0}   # length = 완전히 펼친 길이. 무게는 아래 awning에
+  canopy: {shape: flat, length: 1.20, width: 1.60, forward_m: 0.40, mass: 0.0}   # length = 완전히 펼친 길이. 무게는 아래 awning에
   gimbal: {forward_m: 0.20, order: [roll, pitch]}                  # 기둥 → roll → 좌우 두 갈래 → pitch 모터 2개
   awning:
     start_ext_m: 1.20              # 시작할 때 펼침 (기존 설계와 같은 조건)

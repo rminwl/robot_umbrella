@@ -47,7 +47,7 @@ def test_no_wind_means_no_applied_force(sim):
 
 def test_total_mass_matches_config(sim, cfg):
     r = cfg["robot"]
-    expect = r["base"]["mass"] + 4 * r["wheels"]["mass"] + r["pole"]["mass"] + r["canopy"]["mass"] + 0.2 + r["gimbal"]["forward_m"]  # 짐벌 구 0.2, 팔 1 kg/m
+    expect = r["base"]["mass"] + 4 * r["wheels"]["mass"] + r["pole"]["mass"] + r["canopy"]["mass"] + 0.2 + r["gimbal"]["forward_m"] + r["brake"]["mass_kg"]  # 짐벌 구 0.2, 팔 1 kg/m
     assert sim.total_mass == pytest.approx(expect)
 
 
@@ -88,8 +88,10 @@ def test_cylinder_axial_flow_has_no_force():
     assert g.force[0] == pytest.approx(0.5 * RHO * 1.2 * 0.06 * 2.0 * 25)
 
 
-def test_sim_aero_sum_matches_parts(sim, cfg):
-    """수평 캐노피에 +x 바람: 캐노피 옆면 + 기둥 + 베이스 항력의 합."""
+def test_sim_aero_sum_matches_parts():
+    """평평한 판(flat), 수평 캐노피에 +x 바람: 캐노피 옆면 + 기둥 + 베이스 항력의 합."""
+    cfg = robot_config("flat")
+    sim = CanopySim(cfg, exposure=False)
     sim.reset(WeatherInput.constant((6.0, 0, 0)))
     fs = sim.apply_aero(0.0)
     r = cfg["robot"]; ac = cfg["aero"]
@@ -155,9 +157,9 @@ def test_static_torque_needed_grows_with_wind(cfg):
     assert t[0] < t[1] < t[2]
 
 
-def test_torque_limit_logged_when_wind_exceeds_motor(cfg):
+def test_torque_limit_logged_when_wind_exceeds_motor():
     """RDS3235 + 압력중심 0.25: 정적 분석상 5 m/s까지. 넘어지지 않게 베이스를 아주 무겁게 하고 7 m/s에서 확인."""
-    c = cfg_with(cfg, cp_max_frac=0.25)
+    c = cfg_with(robot_config("flat"), cp_max_frac=0.25)
     c["robot"]["base"]["mass"] = 500.0
     s = CanopySim(c, tilt_motor="RDS3235", exposure=False)
     s.reset(WeatherInput.constant((7.0, 0, 0), precip_kind="rain", precip_mm_h=5))

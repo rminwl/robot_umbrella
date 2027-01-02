@@ -73,11 +73,12 @@ class RunMetrics:
         if i["est"] is not None:
             self.est.append(float(np.linalg.norm((i["est"] - i["pose"][:2]) @ rot(i["pose"][2]) - b)))
         cx, hx, hy = s.awning.rect() if s.awning else self.canopy      # 어닝형은 지금 펼친 만큼만
-        if s.awning:
-            self.brake_s += 0.1 * (not s.awning.released)
+        if s.brake:
+            self.brake_s += 0.1 * (not s.brake.released)
         q = np.abs(b - [cx, 0.0])
-        self.cover_c.append(bool(q[0] <= hx and q[1] <= hy))
-        self.cover.append(bool(q[0] <= hx - TORSO_R and q[1] <= hy - TORSO_R))     # 몸통(반지름 0.15)과 머리가 모두 안쪽
+        inside = (lambda m: np.hypot(*q) <= hx - m) if s.dome else (lambda m: q[0] <= hx - m and q[1] <= hy - m)
+        self.cover_c.append(bool(inside(0.0)))
+        self.cover.append(bool(inside(TORSO_R)))     # 몸통(반지름 0.15)과 머리가 모두 안쪽
 
     def snapshot(self, w, c) -> dict:
         s, i = w.sim, c.info
@@ -107,7 +108,7 @@ class RunMetrics:
             "shield_frac": self.shield / len(st), "confirmed_frac": self.confirmed / len(st),
             "compute_mean_ms": 1e3 * float(np.mean(self.comp)), "compute_max_ms": 1e3 * float(np.max(self.comp)),
         }
-        if "brake" in self.robot["robot"]:
+        if self.robot["robot"].get("brake"):
             out["brake_s"] = self.brake_s
         out["conf"] = self.conf.copy()
         return out

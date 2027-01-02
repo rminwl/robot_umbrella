@@ -25,7 +25,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 WEB_DIR = PROJECT_ROOT / "web"
-DESIGNS = ("awning",)               # 기본 설계와 나란히 볼 수 있는 설계안
+DESIGNS = ("awning", "flat")               # 기본 설계와 나란히 볼 수 있는 설계안
 CONTROLLERS = SIMPLE_CONTROLLERS + SENSOR_CONTROLLERS
 
 

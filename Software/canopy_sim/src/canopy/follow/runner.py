@@ -71,7 +71,7 @@ class FollowSim:
             self.gap_other = min([self.gap_other] + [self._gap(g) for g in self.other_geoms.values()])
             self.gap_static = min(self.gap_static, self._gap(self.static_geoms))
         scan, self.truth_labels = self.lidar.pop()
-        return SensorInput(s.t, scan, frames, s.awning.released if s.awning else True)
+        return SensorInput(s.t, scan, frames, s.brake.released if s.brake else True)
 
     def send(self, cmd) -> None:
         self.motor.send(cmd)
