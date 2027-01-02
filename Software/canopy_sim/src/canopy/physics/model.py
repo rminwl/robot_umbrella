@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..config import load_yaml
+from . import awning as aw
 from .person import joints_local, segments_from_joints
 
 TILT_JOINTS = ["canopy_pitch", "canopy_roll"]
@@ -35,13 +36,17 @@ def geometry(cfg: dict) -> Geometry:
     r = cfg["robot"]
     b, w, pole, can = r["base"], r["wheels"], r["pole"], r["canopy"]
     bz = b["ground_clearance"] + b["height"] / 2
+    extra = 0.0
+    if "awning" in r:
+        a = r["awning"]
+        extra = sum(a[k] for k in ("cassette_kg", "arms_kg", "bar_kg", "neck_kg", "fork_kg")) + aw.fabric_kg(r, can["length"]) + r["brake"]["mass_kg"] + 0.2
     return Geometry(
         base_center_z=bz,
         wheel_y=b["width"] / 2 + w["width"] / 2 + 0.01,
         wheel_x=w["x_offset"],
         pivot_z_rel=b["height"] / 2 + pole["height"],
         canopy_offset=r["gimbal"]["pivot_below_canopy"],
-        total_mass=b["mass"] + 4 * w["mass"] + pole["mass"] + can["mass"],
+        total_mass=b["mass"] + 4 * w["mass"] + pole["mass"] + can["mass"] + extra,
         gimbal_x=float(r["gimbal"].get("forward_m", 0.0)), canopy_fwd=float(can.get("forward_m", 0.0)),
         support_x=w["x_offset"],
         support_y=b["width"] / 2 + w["width"] / 2 + 0.01,
@@ -115,9 +120,23 @@ def build_mjcf(cfg: dict | None = None, obstacles: list[dict] | None = None) -> 
     if bl:
         extra += (f'<geom name="ballast" type="box" pos="{_f(bl["x"], 0, bl["z"] - g.base_center_z)}" size="0.08 0.12 0.05" '
                   f'mass="{bl["mass"]}" contype="0" conaffinity="0" group="1"/>')
-    if g.gimbal_x > 0:
+    awning = "awning" in r
+    if awning:
+        extra += aw.fixed_xml(cfg, g.base_center_z)
+    elif g.gimbal_x > 0:
         extra += (f'<geom name="arm" type="capsule" fromto="{_f(0, 0, g.pivot_z_rel, g.gimbal_x, 0, g.pivot_z_rel)}" size="0.02" '
                   f'mass="{ARM_KG_PER_M * g.gimbal_x}" contype="0" conaffinity="0" group="1"/>')
+    pole_top = r["awning"]["neck_z_m"] - g.base_center_z if awning else g.pivot_z_rel
+    moving = aw.moving_xml(cfg, lim) if awning else f"""
+      <body name="gimbal" pos="{_f(g.gimbal_x, 0, g.pivot_z_rel)}">
+        <joint name="canopy_pitch" type="hinge" axis="0 1 0" range="{-lim} {lim}" armature="{gim['armature']}" damping="{gim['damping']}"/>
+        <geom name="gimbal" type="sphere" size="0.04" mass="0.2" contype="0" conaffinity="0" group="1" rgba="0.3 0.3 0.3 1"/>
+        <body name="canopy" pos="0 0 0">
+          <joint name="canopy_roll" type="hinge" axis="1 0 0" range="{-lim} {lim}" armature="{gim['armature']}" damping="{gim['damping']}"/>
+          <geom name="canopy" type="box" pos="{_f(g.canopy_fwd, 0, g.canopy_offset)}" size="{_f(can['length'] / 2, can['width'] / 2, can['thickness'] / 2)}"
+                mass="{can['mass']}" contype="0" conaffinity="0" group="1" rgba="0.15 0.35 0.65 1"/>
+        </body>
+      </body>"""
     wheel_z = w["radius"] - g.base_center_z
 
     wheels, mecanum = [], r.get("drive", "skid") == "mecanum"
@@ -165,18 +184,10 @@ def build_mjcf(cfg: dict | None = None, obstacles: list[dict] | None = None) -> 
     <body name="base" pos="{_f(rx, ry, g.base_center_z)}">
       <freejoint name="base_free"/>
       <geom name="base" type="box" size="{_f(b['length'] / 2, b['width'] / 2, b['height'] / 2)}" mass="{base_mass}" group="1" rgba="0.25 0.27 0.3 1"/>
-      <geom name="pole" type="cylinder" fromto="{_f(0, 0, b['height'] / 2, 0, 0, g.pivot_z_rel)}" size="{pole['radius']}" mass="{pole['mass']}" group="1" rgba="0.1 0.1 0.1 1"/>
+      <geom name="pole" type="cylinder" fromto="{_f(0, 0, b['height'] / 2, 0, 0, pole_top)}" size="{pole['radius']}" mass="{pole['mass']}" group="1" rgba="0.1 0.1 0.1 1"/>
       {extra}
       {''.join(wheels)}
-      <body name="gimbal" pos="{_f(g.gimbal_x, 0, g.pivot_z_rel)}">
-        <joint name="canopy_pitch" type="hinge" axis="0 1 0" range="{-lim} {lim}" armature="{gim['armature']}" damping="{gim['damping']}"/>
-        <geom name="gimbal" type="sphere" size="0.04" mass="0.2" contype="0" conaffinity="0" group="1" rgba="0.3 0.3 0.3 1"/>
-        <body name="canopy" pos="0 0 0">
-          <joint name="canopy_roll" type="hinge" axis="1 0 0" range="{-lim} {lim}" armature="{gim['armature']}" damping="{gim['damping']}"/>
-          <geom name="canopy" type="box" pos="{_f(g.canopy_fwd, 0, g.canopy_offset)}" size="{_f(can['length'] / 2, can['width'] / 2, can['thickness'] / 2)}"
-                mass="{can['mass']}" contype="0" conaffinity="0" group="1" rgba="0.15 0.35 0.65 1"/>
-        </body>
-      </body>
+      {moving}
     </body>
     <body name="person" mocap="true" pos="{_f(px, py, 0)}">
       {chr(10).join(pg)}
@@ -185,6 +196,6 @@ def build_mjcf(cfg: dict | None = None, obstacles: list[dict] | None = None) -> 
   </worldbody>
   <actuator>
     {''.join(f'<general name="{n}" joint="{n}" gaintype="fixed" biastype="affine" gainprm="1" biasprm="0 -1 0" forcerange="-1 1"/>' for n in TILT_JOINTS)}
-    {wheel_act}
-  </actuator>
+    {wheel_act}{aw.actuator_xml() if awning else ""}
+  </actuator>{aw.EQUALITY_XML if awning else ""}
 </mujoco>"""

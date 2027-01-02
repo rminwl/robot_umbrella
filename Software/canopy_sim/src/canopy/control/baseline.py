@@ -15,6 +15,7 @@ from functools import lru_cache
 import numpy as np
 
 from ..config import load_yaml
+from ..physics.awning import gimbal_order
 from ..physics.person import JOINT_NAMES
 from .geometry import tilt_for_normal
 
@@ -68,6 +69,37 @@ def tilt_allow_table(tilt_motor: str | None = None, robot_json: str | None = Non
     return speeds, np.array(allow)
 
 
+@lru_cache(maxsize=8)
+def tilt_allow_table_ext(tilt_motor: str | None, robot_json: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """어닝형: (풍속, 펼침) → 허용 최대 기울기 [rad]. 판정 기준은 tilt_allow_table과 같다. 수평으로도 안 되면 −1.
+
+    정지 상태의 바람 힘은 풍속²에 비례하므로 0과 1 m/s에서만 계산해 모든 풍속에 쓴다.
+    """
+    from ..physics.capability import static_loads
+    from ..physics.sim import CanopySim
+    cfg = json.loads(robot_json)
+    sim = CanopySim(cfg, tilt_motor=tilt_motor, exposure=False)
+    stall, lim, order = sim.tilt_spec.stall_torque_nm, math.radians(cfg["robot"]["canopy_tilt_limit_deg"]), sim.gimbal_order
+    speeds, angles = np.arange(0.0, 20.01, 0.5), np.radians(np.arange(0, 31, 2.0))
+    exts = np.linspace(0.0, cfg["robot"]["canopy"]["length"], 5)
+    hx, hy, V2 = sim.geo.support_x, sim.geo.support_y, speeds ** 2
+    allow = np.full((len(exts), len(speeds)), -1.0)
+    for i, e in enumerate(exts):
+        alive = np.ones(len(speeds), bool)
+        for a in angles:
+            for wd in np.radians([0, 45, 90, 135, 180]):
+                for td in np.radians([0, 90, 180, 270]) if a > 0 else (0.0,):
+                    psi = wd + math.pi + td
+                    p, r = tilt_for_normal(np.array([math.sin(a) * math.cos(psi), math.sin(a) * math.sin(psi), math.cos(a)]), lim, order)
+                    A, B = (static_loads(sim, v * np.array([math.cos(wd), math.sin(wd), 0.0]), p, r, e) for v in (0.0, 1.0))
+                    f = lambda L: np.array([L["tau_pitch"] / sim.tilt_count[0], L["tau_roll"] / sim.tilt_count[1], *L["zmp"]])
+                    q = f(A) + V2[:, None] * (f(B) - f(A))
+                    alive &= (np.abs(q[:, :2]).max(1) <= PARAMS["torque_frac"] * stall)
+                    alive &= np.minimum(hx - np.abs(q[:, 2]), hy - np.abs(q[:, 3])) >= PARAMS["tip_margin_m"]
+            allow[i, alive] = a
+    return speeds, exts, allow
+
+
 def _wrap(a: float) -> float:
     return (a + math.pi) % (2 * math.pi) - math.pi
 
@@ -79,7 +111,14 @@ class BaselineController:
         a = rl_cfg["env"]["action"]
         self.tilt_max = math.radians(a["tilt_max_deg"])
         self.v_max, self.w_max = a["v_max_ms"], a["yaw_rate_max"]
-        self.speeds, self.allow = tilt_allow_table(tilt_motor, json.dumps(robot_cfg, sort_keys=True) if robot_cfg else None)
+        key = json.dumps(robot_cfg, sort_keys=True) if robot_cfg else None
+        self.order = gimbal_order(robot_cfg) if robot_cfg else "pr"
+        self.exts = None
+        if robot_cfg and "awning" in robot_cfg["robot"]:
+            self.speeds, self.exts, self.allow_ext = tilt_allow_table_ext(tilt_motor, key)
+            self.allow = np.maximum(self.allow_ext[-1], 0.0)     # 완전히 펼친 상태
+        else:
+            self.speeds, self.allow = tilt_allow_table(tilt_motor, key)
         self.canopy_h = None
 
     def reset(self):
@@ -109,7 +148,7 @@ class BaselineController:
             n = np.array([d[0] / h * math.sin(amax), d[1] / h * math.sin(amax), math.cos(amax)]) if h > 1e-9 else np.array([0, 0, 1.0])
         else:
             n = d
-        pitch, roll = tilt_for_normal(n, self.tilt_max)
+        pitch, roll = tilt_for_normal(n, self.tilt_max, self.order)
         # 3. 위치: 몸통 중심에서 d 방향 선이 캐노피 높이와 만나는 점
         k = (canopy_h - body[2]) / max(d[2], 0.15)
         target = body[:2] + d[:2] * k

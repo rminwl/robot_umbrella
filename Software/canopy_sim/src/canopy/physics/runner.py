@@ -4,6 +4,7 @@ from __future__ import annotations
 import threading
 import time
 
+from ..control.brake import WithBrake
 from ..control.simple import make_controller
 from .model import robot_config
 from .person import segments_from_joints
@@ -46,6 +47,8 @@ def _run(sc, duration_s: float, controller: str = "rain_facing", pitch_deg: floa
             sim.min_person_dist = float("inf")
     loop = PoseLoop(sim, controller, tilt_motor, seed, sensor) if controller in SENSOR_CONTROLLERS else None
     ctrl = loop or make_controller(controller, pitch_deg, roll_deg)
+    if sim.awning:
+        ctrl = WithBrake(ctrl, sim)
     every = max(1, int(round(frame_dt / sim.control_dt)))
     frames = []
     t0 = time.perf_counter()
@@ -63,6 +66,8 @@ def _run(sc, duration_s: float, controller: str = "rain_facing", pitch_deg: floa
                 fr["sun_blocked"] = ex.sun_blocked_ratio
                 fr["dry_area"] = round(ex.dry_area_ratio, 4)
                 fr["groups"] = ex.by_group
+            if sim.awning:
+                fr.update(ext_m=rec["ext_m"], brake=rec["brake"])
             if motion:
                 fr["posture"] = motion.label(sim.t)
                 if posture == "sequence" or not frames:
@@ -81,6 +86,6 @@ def _run(sc, duration_s: float, controller: str = "rain_facing", pitch_deg: floa
             "wall_s": round(wall, 3), "realtime_factor": round(sim.t / max(wall, 1e-9), 1),
             "motor_info": {"tilt": {"name": sim.tilt_spec.name, "stall_nm": round(sim.tilt_spec.stall_torque_nm, 3),
                                     "no_load_rad_s": round(sim.tilt_spec.no_load_speed_rad_s, 3),
-                                    "verified": sim.tilt_spec.verified, "source": sim.tilt_spec.source},
+                                    "verified": sim.tilt_spec.verified, "count": sim.tilt_count.astype(int).tolist(), "source": sim.tilt_spec.source},
                            "wheel": {"name": sim.wheel_spec.name, "stall_nm": round(sim.wheel_spec.stall_torque_nm, 3),
                                      "verified": sim.wheel_spec.verified, "source": sim.wheel_spec.source}}}

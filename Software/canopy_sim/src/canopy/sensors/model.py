@@ -28,6 +28,7 @@ class SensorFrame:
     yaw_rate: float
     base_vel: np.ndarray           # (2,) 몸체 앞·옆 속도
     tilt_torque_frac: np.ndarray   # (2,) 토크 / 최대 토크
+    extension_m: float | None = None   # 어닝형의 지금 펼침 길이 (롤러 엔코더)
 
     def person_dict(self) -> dict[str, np.ndarray]:
         return dict(zip(JOINT_NAMES, self.person))
@@ -103,5 +104,6 @@ class SensorModel:
             base_rp=np.array([roll, pitch]) + self._n(2, math.radians(c["imu"]["noise_deg"])),
             yaw_rate=float(d.qvel[5]) + float(self._n(1, c["imu"]["gyro_noise"])[0]),
             base_vel=vel_b + self._n(2, c["odom"]["noise_ms"]),
-            tilt_torque_frac=sim.tilt.last_tau / sim.tilt_spec.stall_torque_nm * (1 + self._n(2, c["torque"]["noise_rel"])),
+            tilt_torque_frac=sim.tilt.last_tau / (sim.tilt_spec.stall_torque_nm * sim.tilt_count) * (1 + self._n(2, c["torque"]["noise_rel"])),
+            extension_m=sim.awning.ext if sim.awning else None,
         )

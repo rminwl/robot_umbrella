@@ -16,7 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
-from ..config import PROJECT_ROOT, load_yaml
+from ..config import PROJECT_ROOT
+from ..physics.model import robot_config
 from .metrics import BINS, precision_recall
 from .runner import run
 from .scenarios import NAMES
@@ -31,13 +32,13 @@ COLS = [("collisions", "충돌 [회]", max), ("min_person_m", "사람 최소 거
 
 
 def _job(a):
-    return run(*a)
+    return run(*a[:3], variant=a[3], release_s=a[4])
 
 
 def _gif(a):
     from .render import render_gif
-    name, seed, out = a
-    return str(render_gif(run(name, seed, record=True), load_yaml("robot.yaml"), Path(out) / f"{name}_seed{seed}.gif"))
+    name, seed, out, variant = a
+    return str(render_gif(run(name, seed, record=True, variant=variant), robot_config(variant), Path(out) / f"{name}_seed{seed}.gif"))
 
 
 def _write(path: Path, rows: list[dict]) -> None:
@@ -80,11 +81,15 @@ def main() -> None:
     ap.add_argument("--speed", type=float, default=0.4)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--out", default=str(PROJECT_ROOT / "outputs" / "follow"))
+    ap.add_argument("--variant", default=None, help="robot.yaml의 설계안 (예: awning). 결과는 outputs/follow_<이름>에")
+    ap.add_argument("--release", type=float, default=None, help="제동기 체결·해제 시간 [s] (어닝형)")
     a = ap.parse_args()
+    if a.variant and a.out == ap.get_default("out"):
+        a.out += f"_{a.variant}" + (f"_r{a.release:g}" if a.release else "")
     out, seeds = Path(a.out), range(a.seed0, a.seed0 + a.seeds)
     with ProcessPoolExecutor(a.workers) as ex:
         if a.only in (None, "scenarios"):
-            res = list(ex.map(_job, [(n, s, a.speed) for n in a.names for s in seeds]))
+            res = list(ex.map(_job, [(n, s, a.speed, a.variant, a.release) for n in a.names for s in seeds]))
             G = {f"{n}. {NAMES[n]}": [r for r in res if r["scenario"] == n] for n in a.names}
             tag = "" if a.seed0 == 0 else f"_seed{a.seed0}"
             _write(out / f"runs{tag}.csv", [{k: v for k, v in r.items() if k != "conf"} for r in res])
@@ -96,7 +101,7 @@ def main() -> None:
                 if r["scenario"] == "모두":
                     print(f"| {r['range']} | {r['class']} | {r['precision']:.4f} | {r['recall']:.4f} | {r['points']} |")
         if a.only in (None, "speed"):
-            res = list(ex.map(_job, [("A", s, v) for v in SPEEDS for s in seeds]))
+            res = list(ex.map(_job, [("A", s, v, a.variant, a.release) for v in SPEEDS for s in seeds]))
             _write(out / "speed.csv", [{k: v for k, v in r.items() if k != "conf"} for r in res])
             print("\n| 사람 속도 [m/s] | 캐노피 아래 (평균 / 최악) | 목표 오차 평균 [m] | 목표 오차 최대 [m] | 사람 최소 거리 [m] | 충돌 | 따라감 |\n|---|---|---|---|---|---|---|")
             for v in SPEEDS:
@@ -107,7 +112,7 @@ def main() -> None:
                 print(f"| {v} | {m('cover', np.mean):.3f} / {m('cover', min):.3f} | {m('goal_err_mean', np.mean):.3f} | {m('goal_err_max', max):.2f} | "
                       f"{m('min_person_m', min):.3f} | {m('collisions', sum)} | {'예' if ok else '아니오'} |")
         if a.only in (None, "gif"):
-            for p in ex.map(_gif, [(n, a.seed0, str(out)) for n in a.names]):
+            for p in ex.map(_gif, [(n, a.seed0, str(out), a.variant) for n in a.names]):
                 print("GIF:", p)
 
 

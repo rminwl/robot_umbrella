@@ -9,7 +9,8 @@ import numpy as np
 from ..scenes.flat import FlatScene
 from .people import Walker
 
-NAMES = {"A": "직선 후 90도 회전", "B": "고정 장애물 (0.4 m 옆 기둥 포함)", "C": "다른 보행자", "D": "회피 중 UWB 2초 끊김"}
+NAMES = {"A": "직선 후 90도 회전", "B": "고정 장애물 (0.4 m 옆 기둥 포함)", "C": "다른 보행자", "D": "회피 중 UWB 2초 끊김",
+         "E": "5초씩 두 번 멈췄다 다시 걷기"}      # E는 제동기 비교용 (기본 실행은 A~D)
 
 
 class FollowScene(FlatScene):
@@ -83,6 +84,10 @@ def make_scenario(name: str, seed: int, height: float, speed: float = 0.4) -> Sc
         others["ped_overtake"] = walk([(x0 + 8.5 - vs * ts, -side * 0.6), (22.0, -side * 0.6)], vs, dur, start_s=0.0)
         obs = [{"type": "pedestrian", "name": n, "pos": w.pos(0).tolist()} for n, w in others.items()]
         obs.append(_box("wall", 6.0, side * 2.6, 3.0, 0.2))
+    elif name == "E":
+        path, stops = [(x0, 0), (x0 + 6.0, 0)], [(1.5, 5.0), (3.5, 5.0)]
+        dur = 2.0 + 6.0 / speed + 10.0 + 2.0
+        return Scenario(name, seed, dur, speed, FollowScene(obs), walk(path, speed, dur, stops=stops))
     else:
         raise ValueError(f"시나리오는 {list(NAMES)} 중 하나")
     return Scenario(name, seed, dur, speed, FollowScene(obs), walk(path, speed, dur), others, outages)

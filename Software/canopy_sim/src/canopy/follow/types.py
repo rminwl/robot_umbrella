@@ -29,6 +29,7 @@ class SensorInput:
     t: float
     scan: LidarScan | None = None
     uwb: list[UwbFrame] = field(default_factory=list)
+    brake_released: bool = True    # 제동기 해제 확인 (제동기가 없는 설계는 항상 True)
 
 
 @dataclass
@@ -37,6 +38,7 @@ class Command:
     vx: float = 0.0
     vy: float = 0.0
     yaw_rate: float = 0.0
+    brake: bool = False            # 제동기 체결 명령 (어닝형만)
 
 
 class SensorSource(Protocol):

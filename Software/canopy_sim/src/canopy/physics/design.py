@@ -24,20 +24,20 @@ DIRS = np.radians(np.arange(0, 360, 30))
 SPEEDS = np.arange(0, 15.01, 0.5)
 
 
-def poses(tilt_deg: float, lim: float) -> list[tuple[float, float]]:
+def poses(tilt_deg: float, lim: float, order: str = "pr") -> list[tuple[float, float]]:
     """모든 방향으로 tilt_deg만큼 기울인 자세 (0이면 수평 하나)."""
     if tilt_deg == 0:
         return [(0.0, 0.0)]
     a = math.radians(tilt_deg)
-    return [tilt_for_normal(np.array([math.sin(a) * math.cos(s), math.sin(a) * math.sin(s), math.cos(a)]), lim) for s in DIRS]
+    return [tilt_for_normal(np.array([math.sin(a) * math.cos(s), math.sin(a) * math.sin(s), math.cos(a)]), lim, order) for s in DIRS]
 
 
 def worst(sim, V: float, tilt_deg: float) -> dict:
     lim = sim.tilt_limit
     L = [static_loads(sim, np.array([V * math.cos(w), V * math.sin(w), 0.0]), p, r)
-         for w in (DIRS if V > 0 else DIRS[:1]) for p, r in poses(tilt_deg, lim)]
+         for w in (DIRS if V > 0 else DIRS[:1]) for p, r in poses(tilt_deg, lim, sim.gimbal_order)]
     return {"tip_margin_m": min(x["tip_margin_m"] for x in L), "tau_pitch": max(abs(x["tau_pitch"]) for x in L),
-            "tau_roll": max(abs(x["tau_roll"]) for x in L), "F_canopy": max(x["F_canopy"] for x in L)}
+            "tau_roll": max(abs(x["tau_roll"]) for x in L), "F_canopy": max(x["F_canopy"] for x in L), "tau_motor": max(x["tau_motor"] for x in L)}
 
 
 def analyze(cfg: dict) -> dict:
@@ -47,15 +47,15 @@ def analyze(cfg: dict) -> dict:
     for a in (0, 15, 30):
         tab = [worst(sim, V, a) for V in SPEEDS]
         s = tab[0]
-        out["still"][a] = {"tip_margin_m": round(s["tip_margin_m"], 3), "tau_nm": round(max(s["tau_pitch"], s["tau_roll"]), 2)}
+        out["still"][a] = {"tip_margin_m": round(s["tip_margin_m"], 3), "tau_nm": round(s["tau_motor"], 2)}
         def lim(ok):
             n = 0
             while n < len(tab) and ok(tab[n]):
                 n += 1
             return float(SPEEDS[n - 1]) if n else None
         out["limit_ms"][a] = {"tip": lim(lambda x: x["tip_margin_m"] > 0),
-                              **{k: lim(lambda x, v=v: max(x["tau_pitch"], x["tau_roll"]) <= v) for k, v in specs.items()}}
-        out["still"][a]["tau_at_5ms"] = round(max(tab[10]["tau_pitch"], tab[10]["tau_roll"]), 2)
+                              **{k: lim(lambda x, v=v: x["tau_motor"] <= v) for k, v in specs.items()}}
+        out["still"][a]["tau_at_5ms"] = round(tab[10]["tau_motor"], 2)
         out["still"][a]["F_at_5ms"] = round(tab[10]["F_canopy"], 1)
     return out
 

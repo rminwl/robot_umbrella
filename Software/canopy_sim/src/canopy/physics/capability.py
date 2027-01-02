@@ -23,9 +23,12 @@ from .sim import CanopySim, WeatherInput
 CANDIDATES = ("RDS3235", "RDS5160", "RDS51150")
 
 
-def static_loads(sim: CanopySim, wind: np.ndarray, pitch: float, roll: float) -> dict:
+def static_loads(sim: CanopySim, wind: np.ndarray, pitch: float, roll: float, ext: float | None = None) -> dict:
+    """ext: 어닝형의 펼침 길이 [m] (None = 완전히 펼침)."""
     m, d = sim.model, sim.data
     mujoco.mj_resetData(m, d)
+    if sim.awning:
+        sim.awning.set_ext(sim.awning.E if ext is None else ext)
     d.qpos[sim.tilt_q] = [pitch, roll]
     mujoco.mj_forward(m, d)
     sim.weather = WeatherInput.constant(wind)
@@ -47,6 +50,7 @@ def static_loads(sim: CanopySim, wind: np.ndarray, pitch: float, roll: float) ->
     r = sim.cfg["robot"]["wheels"]["radius"]
     return {
         "tau_pitch": float(tau_req[0]), "tau_roll": float(tau_req[1]),
+        "tau_motor": float(np.max(np.abs(tau_req) / sim.tilt_count)),      # 모터 하나가 받는 토크
         "zmp": (float(px), float(py)), "tip_margin_m": float(margin),
         "slide_ratio": float(np.linalg.norm(Fh) / (mu * normal)) if normal > 0 else float("inf"),
         # 앞뒤 방향 힘은 바퀴 모터가 버텨야 함 (옆 방향은 마찰로만 버팀)
@@ -83,7 +87,7 @@ def analyze(cp: float | None = None, fall: float = 6.5, speeds=None, dirs_deg=No
                 p, r = pose_for(case, wind, fall, limit)
                 L = static_loads(sim, wind, p, r)
                 rows.append({"case": case, "speed": float(V), "dir_deg": int(dd), "pitch_deg": math.degrees(p),
-                             "roll_deg": math.degrees(r), **{k: v for k, v in L.items() if k != "zmp"}})
+                             "roll_deg": math.degrees(r), **{k: v for k, v in L.items() if k not in ("zmp", "tau_motor")}})
     # 모터별·자세별 한계 풍속 (가장 나쁜 방향 기준: 그 풍속까지 모든 방향에서 괜찮은 최대값)
     def limit_speed(case, ok):
         good = 0.0

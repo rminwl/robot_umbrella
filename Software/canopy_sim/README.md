@@ -24,8 +24,9 @@
 | 8 | 사람 자세(앉기·눕기) 대응, RGB + ToF 관절 입력 (센서는 흉내) | 시뮬레이션만 | [`posture.md`](docs/posture.md) |
 | 9 | 로봇 구조 재설계(메카넘 베이스, 앞으로 낸 캐노피)와 실물 모터 재생 | 시뮬레이션만, 실물 미시험 | [`hardware_design.md`](docs/hardware_design.md) |
 | 10 | 사람 추종 + 장애물 회피 (UWB 태그 + 2D LiDAR) | 시뮬레이션만, 실물 미시험 | [`follow.md`](docs/follow.md) |
+| 11 | 추가 설계안 awning(어닝형): 펼침 캐노피 + 제동기, 기존 설계와 비교 | 시뮬레이션만 | [`design_awning.md`](docs/design_awning.md) |
 
-시험: `pytest` 310개 통과 (2026-12-29).
+시험: `pytest` 332개 통과 (2027-01-02).
 
 ## 주요 결과
 

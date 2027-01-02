@@ -14,7 +14,7 @@ HEAD_R, TORSO_R = 0.11, 0.15
 
 class RunMetrics:
     def __init__(self, sc, robot_cfg: dict, cfg: dict):
-        self.sc, self.cfg = sc, cfg
+        self.sc, self.cfg, self.robot = sc, cfg, robot_cfg
         g, can = geometry(robot_cfg), robot_cfg["robot"]["canopy"]
         self.canopy = (g.gimbal_x + g.canopy_fwd, can["length"] / 2, can["width"] / 2)
         self.min_dist = robot_cfg["safety"]["min_person_distance_m"]
@@ -24,7 +24,7 @@ class RunMetrics:
         self.gaps = np.full(3, np.inf)
         self.hits = np.zeros(3, int)
         self._in = np.zeros(3, bool)
-        self.viol_s = 0.0
+        self.viol_s = self.brake_s = 0.0
         self._wrong, self.wrong_events, self.shield, self.confirmed = 0, 0, 0, 0
         self.t_follow = None
 
@@ -72,7 +72,9 @@ class RunMetrics:
         self.goal.append(float(np.hypot(b[0] - c.planner.standoff(v), b[1])))
         if i["est"] is not None:
             self.est.append(float(np.linalg.norm((i["est"] - i["pose"][:2]) @ rot(i["pose"][2]) - b)))
-        cx, hx, hy = self.canopy
+        cx, hx, hy = s.awning.rect() if s.awning else self.canopy      # 어닝형은 지금 펼친 만큼만
+        if s.awning:
+            self.brake_s += 0.1 * (not s.awning.released)
         q = np.abs(b - [cx, 0.0])
         self.cover_c.append(bool(q[0] <= hx and q[1] <= hy))
         self.cover.append(bool(q[0] <= hx - TORSO_R and q[1] <= hy - TORSO_R))     # 몸통(반지름 0.15)과 머리가 모두 안쪽
@@ -105,6 +107,8 @@ class RunMetrics:
             "shield_frac": self.shield / len(st), "confirmed_frac": self.confirmed / len(st),
             "compute_mean_ms": 1e3 * float(np.mean(self.comp)), "compute_max_ms": 1e3 * float(np.max(self.comp)),
         }
+        if "brake" in self.robot["robot"]:
+            out["brake_s"] = self.brake_s
         out["conf"] = self.conf.copy()
         return out
 

@@ -75,6 +75,8 @@ class PoseLoop:
                 else:
                     (v, w, _), vy = self.shield.filter(J, act[2] * self.scale[2], act[3] * self.scale[3]), 0.0
                 self.cmd = {"pitch": float(tilt[0]), "roll": float(tilt[1]), "v": float(v), "vy": float(vy), "yaw_rate": float(w)}
+                if getattr(self.ctrl, "ext_cmd", None) is not None:
+                    self.cmd["extend"] = float(self.ctrl.ext_cmd)
                 self.n_valid += 1
                 self.n_tof += self.fusion.last["tof_joints"] > 0
                 c, sn = math.cos(sim.yaw()), math.sin(sim.yaw())

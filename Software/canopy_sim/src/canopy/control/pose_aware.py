@@ -5,6 +5,8 @@
 불필요한 동작을 막는 규칙
 - 위치는 한 번 정하면 사람이나 날씨가 뚜렷이 바뀌고, 옮겨서 얻는 가림이 min_gain보다 클 때만 다시 정한다.
 - 경로는 안전한 직선 몇 개로 줄이고, 방향은 이동하면서 함께 바꾼다. 속도는 서서히 올리고 내린다.
+- 어닝형은 펼침 길이도 정한다: 허용 기울기가 reel_tilt_deg보다 작아지는 바람이면 그만큼 기울일 수 있는 길이까지 감고,
+  그 안에서 몸을 가장 많이 가리는 길이를 고른다.
 - 기울기는 지금 각도보다 tilt_gain 이상 좋아질 때만 바꾼다. 허용 기울기는 돌풍에 바로 줄이고 천천히 늘린다.
 """
 from __future__ import annotations
@@ -15,6 +17,7 @@ import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
+from ..physics.awning import front_pitch_limit
 from ..physics.model import geometry
 from ..physics.person import JOINT_NAMES, SEGMENTS_REF
 from .baseline import BaselineController, _wrap
@@ -33,6 +36,7 @@ P = {
     "tilt_gain": 0.05, "tilt_release_deg_s": 2.0, "gust_memory_s": 12.0,    # 최근 돌풍을 이만큼 기억해 허용 기울기를 정함
     "speed_ms": 0.32, "yaw_rate": 0.5, "accel": 0.4, "yaw_accel": 0.8,
     "grid_m": 0.10, "range_m": (2.0, 3.8), "n_yaw": 24,       # 탐색 반경: 해가 낮으면 그림자가 밀리는 만큼 넓힘
+    "reel_tilt_deg": 2.0, "ext_gain": 0.04, "ext_cost": 0.02, "ext_every_s": 0.5,      # 어닝형만: 감기 시작하는 기준, 길이를 바꾸는 최소 이득, 길게 펼치는 비용
     "gap_margin_m": 0.02, "min_view_joints": 11, "view_margin_deg": 4.0,
 }
 _IX = {n: i for i, n in enumerate(JOINT_NAMES)}
@@ -75,6 +79,7 @@ class PoseAwareController(BaselineController):
         self.pivot_z, self.off = g.base_center_z + g.pivot_z_rel, g.canopy_offset
         self.gx, self.fwd = g.gimbal_x, g.canopy_fwd
         self.half = np.array([r["canopy"]["length"], r["canopy"]["width"]]) / 2
+        self.cfg, self.aw = robot_cfg, r.get("awning")
         self.hx = max(r["base"]["length"] / 2, g.wheel_x + r["wheels"]["radius"])
         self.hy, self.pole_r = g.wheel_y + r["wheels"]["width"] / 2, r["pole"]["radius"]
         sf = rl_cfg["safety"]
@@ -90,9 +95,37 @@ class PoseAwareController(BaselineController):
         self.t, self.t_plan, self.t_step = 0.0, None, 0.0
         self.goal = self.d_plan = self.tilt = self.amax = None
         self.gusts: list = []
+        if self.aw:
+            self.ext_cmd, self.t_ext = None, -1e9
+            self._plate(self.exts[-1])
         self.info = {"expected": None, "goal": None}
 
     # ------------------------------------------------------------------ 가림 비율
+    def _plate(self, ext: float) -> None:
+        """어닝형: 가림 계산에 쓸 천의 길이와 중심."""
+        self.half[0], self.fwd = ext / 2, ext / 2 - self.gx
+        self.fwd_lim = front_pitch_limit(self.cfg, ext)
+
+    def allowed_at(self, wind_speed: float, ext: float) -> float:
+        """허용 기울기 [rad]. 표의 −1(수평으로도 안 됨)은 음수로 나온다."""
+        v = [np.interp(wind_speed * self.p["gust_factor"], self.speeds, a, right=-1.0) for a in self.allow_ext]
+        return float(np.interp(ext, self.exts, v))
+
+    def _ext_cap(self, wind_speed: float) -> float:
+        ok = [e for e in self.exts if self.allowed_at(wind_speed, e) >= math.radians(self.q["reel_tilt_deg"])]
+        return float(ok[-1]) if ok else 0.0
+
+    def _choose_ext(self, d_body, pb, wt, wind_speed: float, cap: float) -> float:
+        cur = min(self.ext_cmd, cap)
+        def score(e):
+            self._plate(e)
+            tl = self._tilts(max(0.0, min(self.allowed_at(wind_speed, e), self.tilt_max)), (0.5, 1.0), 16)
+            return float(self.coverage(pb, wt, d_body, tl).max()) - self.q["ext_cost"] * e / self.exts[-1]
+        c = [float(e) for e in self.exts if e <= cap]
+        s = [score(e) for e in c]
+        b = int(np.argmax(s))
+        return c[b] if s[b] > score(cur) + self.q["ext_gain"] else cur
+
     def _canopy(self, tilts: np.ndarray):
         """(K, 2) pitch·roll → 판 중심·법선·두 축 (몸체 좌표, 각 (K, 3))."""
         p, r = tilts[:, 0], tilts[:, 1]
@@ -100,11 +133,15 @@ class PoseAwareController(BaselineController):
         n = np.stack([cr * sp, -sr, cr * cp], 1)
         ex = np.stack([cp, 0 * p, -sp], 1)
         ey = np.stack([sp * sr, cr, cp * sr], 1)
+        if self.order == "rp":
+            n, ex, ey = np.stack([sp, -sr * cp, cr * cp], 1), np.stack([cp, sr * sp, -cr * sp], 1), np.stack([0 * p, cr, sr], 1)
         return np.array([self.gx, 0, self.pivot_z]) + self.off * n + self.fwd * ex, n, ex, ey
 
     def coverage(self, pts, w, d, tilts) -> np.ndarray:
         """pts (..., N, 3), d (..., 3): 몸체 좌표. 반환 (..., K) 가림 비율 0~1."""
         c, n, ex, ey = self._canopy(np.atleast_2d(tilts))
+        if self.half[0] < 0.02:                                           # 어닝형이 다 감긴 상태
+            return np.zeros((*np.shape(pts)[:-2], len(n)))
         den = np.maximum(d @ n.T, 1e-3)                                   # (..., K)
         t = ((c * n).sum(1) - pts @ n.T) / den[..., None, :]              # (..., N, K)
         soft = self.q["edge_soft_m"]
@@ -119,8 +156,11 @@ class PoseAwareController(BaselineController):
         for f in fracs:
             a = f * amax
             for s in np.arange(n_dir) * 2 * math.pi / n_dir:
-                out.append(tilt_for_normal(np.array([math.sin(a) * math.cos(s), math.sin(a) * math.sin(s), math.cos(a)]), self.tilt_max))
-        return np.array(out)
+                out.append(tilt_for_normal(np.array([math.sin(a) * math.cos(s), math.sin(a) * math.sin(s), math.cos(a)]), self.tilt_max, self.order))
+        out = np.array(out)
+        if self.aw:
+            out[:, 0] = np.minimum(out[:, 0], self.fwd_lim)
+        return out
 
     # ------------------------------------------------------------------ 위치 계획
     def _to_body(self, S: np.ndarray, p: np.ndarray) -> np.ndarray:
@@ -274,6 +314,8 @@ class PoseAwareController(BaselineController):
         a = math.acos(min(1.0, math.cos(cur[0]) * math.cos(cur[1])))
         if a > amax:                                             # 허용 기울기가 줄면 방향은 두고 각도만 줄임
             cur = cur * (amax / a)
+        if self.aw and cur[0] > self.fwd_lim:
+            cur = np.array([self.fwd_lim, cur[1]])
         tl = np.vstack([cur, tl])
         sc = self.coverage(pb, wt, d_body, tl) - 0.05 * np.linalg.norm(tl, axis=1) - 0.05 * np.linalg.norm(tl - cur, axis=1)
         b = int(np.argmax(sc))
@@ -301,11 +343,19 @@ class PoseAwareController(BaselineController):
             d = R @ np.asarray(s.sun_body, float)
         vh = max(float(np.hypot(*s.wind_body[:2])), float(np.hypot(*self.wind[:2])))
         self.gusts = [g for g in self.gusts if g[0] > self.t - q["gust_memory_s"] and g[1] > vh] + [(self.t, vh)]
-        now = min(self.allowed_tilt(self.gusts[0][1]), self.tilt_max)
+        V = self.gusts[0][1]
+        if self.aw:
+            ext, cap = float(s.extension_m), self._ext_cap(V)
+            self.ext_cmd = ext if self.ext_cmd is None else min(self.ext_cmd, cap)
+            now = max(0.0, min(self.allowed_at(V, ext), self.tilt_max))
+        else:
+            now = min(self.allowed_tilt(V), self.tilt_max)
         self.amax = now if self.amax is None else min(now, self.amax + math.radians(q["tilt_release_deg_s"]) * dt)
         want, tilt = np.zeros(3), np.zeros(2)
         if d is None:                                            # 막을 것이 없음: 제자리에서 수평
             self.path, self.goal, self.t_plan = [], None, None
+            if self.aw:
+                self.ext_cmd = 0.0
         else:
             if self.t_plan is None:
                 need = self.t >= q["first_plan_s"]
@@ -315,11 +365,20 @@ class PoseAwareController(BaselineController):
                 stuck = bool(self.path) and self.t - self.t_step > q["stuck_s"]
                 need = self.t - self.t_plan > q["replan_s"] and (changed or stuck)
             if need:
-                self.plan(d, self.amax)
+                if self.aw:                                      # 펼칠 수 있는 만큼 펼쳤다고 보고 자리를 찾음
+                    self._plate(cap)
+                    self.plan(d, max(0.0, min(self.allowed_at(V, cap), self.tilt_max)))
+                else:
+                    self.plan(d, self.amax)
                 self.t_plan, self.J_plan, self.d_plan = self.t, self.J.copy(), d
             want = self._follow()
             pts, wt = body_points(self.J, d, q["head_weight"])
-            tilt = self._choose_tilt(R.T @ d, self.amax, self._to_body(self.pose[None], pts)[0], wt)
+            pb = self._to_body(self.pose[None], pts)[0]
+            if self.aw:
+                if self.t - self.t_ext >= q["ext_every_s"] and not self.path:   # 이동 중에는 길이를 바꾸지 않음 (바람 때문에 감는 것은 위에서 항상)
+                    self.ext_cmd, self.t_ext = self._choose_ext(R.T @ d, pb, wt, V, cap), self.t
+                self._plate(max(ext, self.ext_cmd))
+            tilt = self._choose_tilt(R.T @ d, self.amax, pb, wt)
         self.tilt = tilt
         dv = want[:2] - self.vel[:2]                             # 가속 제한
         n = float(np.hypot(*dv))

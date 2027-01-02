@@ -73,6 +73,11 @@
 
         <details id="physics" open>
           <summary>물리 (MuJoCo)</summary>
+          <div class="row"><label for="design">설계</label>
+            <select id="design">
+              <option value="" selected>기존 (고정 캐노피)</option>
+              <option value="awning">awning (어닝형)</option>
+            </select></div>
           <div class="row"><label for="ctrl">제어</label>
             <select id="ctrl">
               <option value="pose_aware" selected>자세 대응 (카메라+ToF)</option>

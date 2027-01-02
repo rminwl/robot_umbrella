@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import time
+from collections import deque
 
 import numpy as np
 
 from ..config import load_yaml
+from ..control.brake import BrakeSequencer
 from ..control.safety import SafetyShield
 from ..physics.person import JOINT_NAMES, joints_local
 from .classifier import PersonClassifier
@@ -33,6 +35,9 @@ class FollowController:
         self.step_rad = np.radians(c["lidar"]["step_deg"])
         self.mount = np.array(c["lidar"]["mount_xyz_m"][:2])
         self.state, self.u = LOST, np.zeros(3)
+        b = self.robot["robot"].get("brake")
+        self.brake = BrakeSequencer(b["engage_after_s"]) if b else None
+        self._person_hist: deque = deque()                       # 제동기 판단용: 최근 1초의 사람 추정 위치
         self.t_uwb = -1e9
         self.info: dict = {}
         self._obs = Circles.empty()
@@ -136,6 +141,27 @@ class FollowController:
         out[:, :2] = xy + out[:, :2] @ rot(a).T
         return out
 
+    # ---------------------------------------------------------------- 제동기 (있는 설계만)
+    def _must_move(self, t: float, state: str, cmd: np.ndarray, xy, v, obs: Circles) -> bool:
+        """지금 움직여야 하는가. 멈춰 있어도 되면 False (속도 0을 내보내고 1초 뒤 체결)."""
+        q, H = self.cfg["brake"], self._person_hist
+        if state == LOST:
+            H.clear()
+            return bool(np.linalg.norm(cmd) > 1e-6)
+        H.append((t, self.cls.fused.xy.copy()))
+        while H[0][0] < t - 1.0 - 1e-6:
+            H.popleft()
+        m = np.linalg.norm(obs.v, axis=1) > 0.15                 # 걸어오는 다른 사람: 가만히 있으면 가까워지는가
+        if m.any():
+            T = np.arange(0.0, q["predict_s"] + 0.01, 0.25)
+            g = self.fp.gap(obs.p[m][None] + T[:, None, None] * obs.v[m][None], obs.r[m])
+            if (g.min(0) < obs.clear[m]).any():
+                return True
+        err = float(np.hypot(xy[0] - self.planner.standoff(0.0), xy[1]))
+        if self.brake.brake:
+            return err > q["go_err_m"] or float(np.linalg.norm(v)) > q["go_speed_ms"]
+        return err > q["park_err_m"] or t - H[0][0] < 0.95 or float(np.linalg.norm(H[-1][1] - H[0][1])) > q["park_move_m"]
+
     # ---------------------------------------------------------------- 한 주기
     def update(self, inp: SensorInput) -> Command:
         t0 = time.perf_counter()
@@ -184,8 +210,13 @@ class FollowController:
         if not self.planner.safe(cmd, obs, limit):       # 마지막 충돌 검사: 다른 사람과 장애물
             state = state if lost else STOP
             cmd = np.zeros(3)
+        engage = False
+        if self.brake:                                           # 해제가 확인된 뒤에만 출발. 이동 추정에는 실제로 내보낸 속도만 들어감
+            v, engage = self.brake.update(inp.t, self.dt, cmd, self.odom.vel, inp.brake_released,
+                                          self._must_move(inp.t, state, cmd, xy if have else None, v if have else None, obs))
+            cmd = np.array(v)
         self.u, self.state = cmd, state
-        out = Command(*map(float, cmd))
+        out = Command(*map(float, cmd), brake=engage)
         self.odom.push(inp.t, out)
         self.info.update(state=state, pose=pose.copy(), path=path, shield=shielded, confirmed=cls.confirmed,
                          est=cls.fused.xy.copy() if have else None, est_v=cls.fused.vel.copy() if have else None,

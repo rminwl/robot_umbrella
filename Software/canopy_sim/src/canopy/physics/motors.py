@@ -65,6 +65,7 @@ class ServoGroup:
     kd: np.ndarray
     delay_steps: int
     hold_fail_rad: float
+    count: np.ndarray | float = 1.0   # 축마다 함께 미는 모터 개수 (힘을 똑같이 나눈다고 봄)
     _queue: deque = field(default_factory=deque)
     cmd: np.ndarray = field(default=None)
     # 기록
@@ -90,7 +91,7 @@ class ServoGroup:
 
     def limits(self, omega: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """지금 속도에서 낼 수 있는 토크 범위 [lo, hi]. 움직이는 방향으로는 속도만큼 줄어든다."""
-        s, w0 = self.spec.stall_torque_nm, self.spec.no_load_speed_rad_s
+        s, w0 = self.spec.stall_torque_nm * self.count, self.spec.no_load_speed_rad_s
         frac = np.clip(np.abs(omega) / w0, 0.0, 1.0)
         hi = np.where(omega > 0, s * (1 - frac), s)
         lo = -np.where(omega < 0, s * (1 - frac), s)
@@ -112,9 +113,9 @@ class ServoGroup:
             self.fail_time += (sat & (np.abs(self.cmd - q) > self.hold_fail_rad)) * dt
         self.peak_demand_nm = np.maximum(self.peak_demand_nm, np.abs(dem))
         self.energy_mech_j += float(np.sum(np.abs(tau * qd))) * dt
-        pw = self.spec.electrical_power(tau)
+        pw = self.spec.electrical_power(tau / self.count)
         if pw is not None:
-            self.energy_elec_j += float(np.sum(pw)) * dt
+            self.energy_elec_j += float(np.sum(pw * self.count)) * dt
         self.last_tau, self.last_sat = tau, sat
         return lo, hi
 
@@ -132,13 +133,13 @@ class ServoGroup:
 
 
 def make_group(spec: MotorSpec, names: list[str], mode: str, inertia: np.ndarray, servo_cfg: dict,
-               control_dt: float) -> ServoGroup:
+               control_dt: float, count: np.ndarray | float = 1.0) -> ServoGroup:
     if mode == "position":
-        kp = np.full(len(names), spec.stall_torque_nm / math.radians(servo_cfg["full_torque_error_deg"]))
+        kp = np.full(len(names), spec.stall_torque_nm / math.radians(servo_cfg["full_torque_error_deg"])) * count
         kd = 2.0 * servo_cfg["damping_ratio"] * np.sqrt(kp * inertia)
     else:
         kp = np.full(len(names), spec.stall_torque_nm / servo_cfg["wheel_full_torque_error_rad_s"])
         kd = np.zeros(len(names))
     delay = int(round(servo_cfg["command_delay_s"] / control_dt))
-    return ServoGroup(spec=spec, names=names, mode=mode, kp=kp, kd=kd, delay_steps=delay,
+    return ServoGroup(spec=spec, names=names, mode=mode, kp=kp, kd=kd, delay_steps=delay, count=count,
                       hold_fail_rad=math.radians(servo_cfg["hold_fail_error_deg"]))

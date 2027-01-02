@@ -7,7 +7,7 @@ import mujoco
 import numpy as np
 
 from ..config import load_yaml
-from ..physics.model import OBSTACLE_GROUP, PEDESTRIAN_GROUP
+from ..physics.model import OBSTACLE_GROUP, PEDESTRIAN_GROUP, robot_config
 from ..physics.person import segments_from_joints
 from ..physics.sim import CanopySim, pose_segments
 from .controller import FollowController
@@ -20,9 +20,9 @@ from .types import SensorInput
 class FollowSim:
     """센서(SensorSource)와 모터(MotorSink)를 CanopySim에 연결한다."""
 
-    def __init__(self, sc: Scenario, cfg: dict):
+    def __init__(self, sc: Scenario, cfg: dict, robot_cfg: dict | None = None):
         self.sc, self.cfg = sc, cfg
-        self.sim = CanopySim(exposure=False, keep_log=False, obstacles=sc.scene.obstacles())
+        self.sim = CanopySim(robot_cfg, exposure=False, keep_log=False, obstacles=sc.scene.obstacles())
         rng = np.random.default_rng([sc.seed, ord(sc.name)])
         self.lidar = SimLidar(self.sim, cfg["lidar"], rng)
         self.uwb = SimUwb(self.sim, cfg["uwb"], rng, sc.outages)
@@ -71,17 +71,21 @@ class FollowSim:
             self.gap_other = min([self.gap_other] + [self._gap(g) for g in self.other_geoms.values()])
             self.gap_static = min(self.gap_static, self._gap(self.static_geoms))
         scan, self.truth_labels = self.lidar.pop()
-        return SensorInput(s.t, scan, frames)
+        return SensorInput(s.t, scan, frames, s.awning.released if s.awning else True)
 
     def send(self, cmd) -> None:
         self.motor.send(cmd)
 
 
-def run(name: str, seed: int, speed: float = 0.4, cfg: dict | None = None, record: bool = False) -> dict:
+def run(name: str, seed: int, speed: float = 0.4, cfg: dict | None = None, record: bool = False,
+        variant: str | None = None, release_s: float | None = None) -> dict:
+    """variant: robot.yaml의 설계안. release_s: 제동기 체결·해제 시간을 바꿔 볼 때."""
     cfg = cfg or load_yaml("follow.yaml")
-    robot = load_yaml("robot.yaml")
+    robot = robot_config(variant)
+    if release_s is not None:
+        robot["robot"]["brake"]["release_s"] = release_s
     sc = make_scenario(name, seed, robot["person"]["height"], speed)
-    world, ctrl = FollowSim(sc, cfg), FollowController(cfg, robot)
+    world, ctrl = FollowSim(sc, cfg, robot), FollowController(cfg, robot)
     met = RunMetrics(sc, robot, cfg)
     frames = []
     for _ in range(int(sc.duration / cfg["control_dt_s"])):

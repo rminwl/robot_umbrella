@@ -109,27 +109,35 @@ export class WeatherView {
         holder.add(ro); holder.rotation.z = th; holder.position.copy(wh.position); robot.add(holder);
       }
     }
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(R.pole.radius, R.pole.radius, R.pole.height, 12), metal);
-    pole.position.y = b.height / 2 + R.pole.height / 2;
+    const A = R.awning ?? null;                                // 어닝형이면 기둥 위가 앞으로 굽은 목
+    const poleH = A ? A.neck_z_m - R.base_top_z : R.pole.height;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(R.pole.radius, R.pole.radius, poleH, 12), metal);
+    pole.position.y = b.height / 2 + poleH / 2;
     robot.add(pole);
     // 짐벌: pitch(몸체 y축) → roll(그 다음 x축). three 좌표에서 몸체 y = -z 이므로 pitch는 z축 둘레 -각도
-    this.pitchG = new THREE.Group(); this.pitchG.position.set(F.gimbal_x, F.pivot_z_rel, 0);
-    if (F.gimbal_x > 0) {                                       // 기둥 꼭대기에서 앞으로 나온 팔
+    // 어닝형은 roll → pitch 순서
+    this.pitchG = new THREE.Group(); this.rollG = new THREE.Group();
+    const [outer, inner] = F.gimbal_order === "rp" ? [this.rollG, this.pitchG] : [this.pitchG, this.rollG];
+    outer.position.set(F.gimbal_x, F.pivot_z_rel, 0); outer.add(inner);
+    if (!A && F.gimbal_x > 0) {                                       // 기둥 꼭대기에서 앞으로 나온 팔
       const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, F.gimbal_x, 10), metal);
       arm.rotation.z = Math.PI / 2; arm.position.set(F.gimbal_x / 2, F.pivot_z_rel, 0); robot.add(arm);
     }
-    this.rollG = new THREE.Group(); this.pitchG.add(this.rollG);
     const c = R.canopy;
     this.canopySize = [c.length, c.width];
     this.canopyMat = new THREE.MeshStandardMaterial({ color: 0x2f6fb3, roughness: 0.7, side: THREE.DoubleSide });
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(c.length, c.thickness, c.width), this.canopyMat);
     canopy.position.set(F.canopy_fwd, F.canopy_offset, 0);
-    this.rollG.add(canopy);
-    this.canopyPivot = canopy;                                 // 빗방울 차단 계산은 이 판의 실제 위치를 읽는다
-    robot.add(this.pitchG);
+    this.canopyPivot = new THREE.Group();                      // 빗방울 차단 계산은 이 판의 실제 위치를 읽는다
+    this.canopyPivot.position.copy(canopy.position); canopy.position.set(0, 0, 0);
+    this.canopyPivot.add(canopy); this.canopyMesh = canopy;
+    inner.add(this.canopyPivot);
+    robot.add(outer);
+    this.awning = A ? this._buildAwning(R, robot, outer, inner, metal, dark) : null;
     robot.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     g.add(robot);
     this.setCanopyPose(desc.canopy_pose);
+    this.setAwning(A ? A.start_ext_m : null, "released");
 
     // 사람: 물리 모델과 같은 캡슐·구 부위. 부위 묶음(머리·몸통·팔·다리)마다 색으로 젖음/햇빛 표시
     const P = desc.person, [px, py] = P.position_xy;
@@ -175,6 +183,55 @@ export class WeatherView {
     this.scene.add(g);
     this.sun.target.position.copy(W(rx + 0.35, ry, 1.0));
     this.scene.add(this.sun.target);
+  }
+
+  // 어닝형: 목, 두 갈래와 모터, 카세트, 접이식 팔, 앞 바, 제동기
+  _buildAwning(R, robot, outer, inner, metal, dark) {
+    const A = R.awning, F = R.phys, px = F.gimbal_x, hw = R.canopy.width / 2;
+    const rod = (r, mat) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 12), mat);
+    const motor = new THREE.MeshStandardMaterial({ color: 0xc77700, roughness: 0.6 });
+    const neck = rod(R.pole.radius, metal);
+    this._rod(neck, W(0, 0, A.neck_z_m - F.base_center_z), W(px, 0, F.pivot_z_rel)); robot.add(neck);
+    const fork = rod(A.fork_d_m / 2, metal);
+    this._rod(fork, W(0, -A.fork_half_width_m, 0), W(0, A.fork_half_width_m, 0)); outer.add(fork);
+    for (const y of [-A.fork_half_width_m, 0, A.fork_half_width_m]) {        // pitch 모터 2개(양 끝), roll 모터 1개(가운데)
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.04), motor); m.position.copy(W(0, y, 0)); outer.add(m);
+    }
+    const cas = rod(A.cassette_d_m / 2, metal), bar = rod(A.bar_d_m / 2, metal), z = F.canopy_offset;
+    this._rod(cas, W(-px, -hw, z), W(-px, hw, z)); inner.add(cas, bar);
+    const arms = [-1, 1].map((s) => ({ s, up: rod(0.012, dark), fore: rod(0.012, dark) }));
+    for (const a of arms) inner.add(a.up, a.fore);
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x777777, roughness: 0.8 }), pads = new THREE.Group(), q = R.brake.pad_radius_m / Math.SQRT2;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 14), padMat); p.position.copy(W(sx * q, sy * q, 0)); pads.add(p);
+    }
+    robot.add(pads);
+    return { A, px, hw, z, E: R.canopy.length, bar, arms, pads, padMat, padUp: R.brake.clearance_m + 0.01 - F.base_center_z, drop: R.brake.clearance_m };
+  }
+
+  _rod(mesh, a, b) {                                           // 길이 1인 원기둥을 a-b 사이에 놓음
+    const d = b.clone().sub(a), len = Math.max(d.length(), 1e-4);
+    mesh.scale.set(1, len, 1); mesh.position.copy(a).add(b).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(len));
+  }
+
+  setAwning(ext, brake) {
+    const w = this.awning;
+    if (!w || ext === null || ext === undefined) return;
+    const e = Math.max(ext, 0.001);
+    this.canopySize[0] = e;
+    this.canopyMesh.scale.x = e / w.E;
+    this.canopyPivot.position.x = e / 2 - w.px;
+    this._rod(w.bar, W(e - w.px, -w.hw, w.z), W(e - w.px, w.hw, w.z));
+    const L = w.A.arm_link_m, zs = w.z - 0.03;                 // 팔: 바깥 어깨 → 가운데 쪽 팔꿈치 → 앞 바
+    for (const a of w.arms) {
+      const half = e / 2, y0 = w.A.shoulder_y_m, ye = y0 - Math.sqrt(Math.max(0, L * L - half * half));
+      const S = W(-w.px, a.s * y0, zs), K = W(half - w.px, a.s * ye, zs), B = W(e - w.px, a.s * y0, zs);
+      this._rod(a.up, S, K); this._rod(a.fore, K, B);
+    }
+    const down = brake === "engaged" ? 1 : brake === "released" ? 0 : 0.5;
+    w.pads.position.y = w.padUp - down * w.drop;
+    w.padMat.color.set({ engaged: 0xc62828, released: 0x777777 }[brake] ?? 0xffa000);
   }
 
   setCanopyPose(pose) {
@@ -241,6 +298,7 @@ export class WeatherView {
       const [x, y, z] = this.robotHome.pos;
       this.robotBody.position.copy(W(x, y, z)); this.robotBody.quaternion.identity();
       this.setCanopyPose({ pitch_deg: 0, roll_deg: 0 });
+      this.setAwning(this.awning?.A.start_ext_m, "released");
       for (const [k, m] of Object.entries(this.personMats)) m.color.copy(this.personBase[k]);
       this.canopyMat.color.set(0x2f6fb3);
       return;
@@ -249,6 +307,7 @@ export class WeatherView {
     this.robotBody.position.copy(W(x, y, z));
     this.robotBody.quaternion.set(qx, qz, -qy, qw);          // 세계 → three (x, z, -y)
     this.setCanopyPose({ pitch_deg: fr.tilt_q_deg[0], roll_deg: fr.tilt_q_deg[1] });
+    this.setAwning(fr.ext_m, fr.brake);
     this.canopyMat.color.set(fr.tilt_sat[0] || fr.tilt_sat[1] ? 0xd84315 : 0x2f6fb3);   // 토크 한계면 주황
     if (fr.groups) {
       // 젖음: 쌓인 물(mm)이 많을수록 파랗게. 지금 직사광을 받는 비율 × 밝기만큼 노랗게 덧칠

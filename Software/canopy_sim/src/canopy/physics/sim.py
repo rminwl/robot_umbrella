@@ -15,6 +15,7 @@ import numpy as np
 from ..config import load_yaml
 from ..mapping.convert import MappingParams, effective_precip, to_physics
 from . import aero
+from .awning import Awning, front_pitch_limit, gimbal_order, tilt_counts
 from .exposure import ExposureTracker
 from .model import TILT_JOINTS, WHEEL_JOINTS, build_mjcf, geometry, mecanum_wheel_speeds
 from .motors import MotorSpec, make_group
@@ -119,6 +120,8 @@ class CanopySim:
         self.site_ids = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, "pj_" + n)
                          for n in joints_local(1.7) if n != "hip_mid"}
         self.total_mass = float(m.body_subtreemass[self.b_base])
+        self.gimbal_order, self.tilt_count = gimbal_order(c), tilt_counts(c)
+        self.awning = Awning(self) if "awning" in c["robot"] else None      # 펼침·제동기 (어닝형만)
 
         pc = c["person"]
         segs = segments_from_joints(joints_local(pc["height"]), pc["height"])
@@ -131,7 +134,7 @@ class CanopySim:
         self.reset()
 
     # ------------------------------------------------------------------ 초기화
-    def reset(self, weather: WeatherInput | None = None, base_xy=None, yaw: float = 0.0, person_xy=None) -> None:
+    def reset(self, weather: WeatherInput | None = None, base_xy=None, yaw: float = 0.0, person_xy=None, ext: float | None = None) -> None:
         mujoco.mj_resetData(self.model, self.data)
         self._restore_standing()
         if base_xy is not None:
@@ -140,6 +143,8 @@ class CanopySim:
             self.data.qpos[3:7] = [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]
         if person_xy is not None:
             self.data.mocap_pos[self.mocap_id] = [person_xy[0], person_xy[1], 0.0]
+        if self.awning:                                         # 감쇠는 관성이 가장 큰 완전히 펼친 상태로 정함
+            self.awning.set_ext(self.awning.E)
         mujoco.mj_forward(self.model, self.data)
         if weather is not None:
             self.weather = weather
@@ -147,7 +152,7 @@ class CanopySim:
         mujoco.mj_fullM(self.model, self.data, M)
         inertia = np.diag(M)[self.tilt_v]
         sc = self.cfg["servo_model"]
-        self.tilt = make_group(self.tilt_spec, TILT_JOINTS, "position", inertia, sc, self.control_dt)
+        self.tilt = make_group(self.tilt_spec, TILT_JOINTS, "position", inertia, sc, self.control_dt, self.tilt_count)
         self.wheels = make_group(self.wheel_spec, WHEEL_JOINTS, "velocity", np.ones(4), sc, self.control_dt)
         # 액추에이터 PD 이득: 위치 τ = kp·ctrl − kp·q − kd·qd / 속도 τ = kw·ctrl − kw·qd
         m = self.model
@@ -157,6 +162,9 @@ class CanopySim:
         for i in range(4):
             m.actuator_gainprm[2 + i, 0] = self.wheels.kp[i]
             m.actuator_biasprm[2 + i, :3] = [0.0, 0.0, -self.wheels.kp[i]]
+        if self.awning:
+            self.awning.reset(ext)
+            mujoco.mj_forward(self.model, self.data)
         self.tilt_rate = math.radians(sc["tilt_cmd_rate_deg_s"])
         self.tilt_target = self.data.qpos[self.tilt_q].copy()
         if self.exposure is not None:
@@ -248,7 +256,8 @@ class CanopySim:
         R = d.geom_xmat[self.g_canopy].reshape(3, 3)
         cs = c["robot"]["canopy"]
         v_rel = wind - self._point_velocity(cen, self.b_canopy)
-        out.append(aero.plate_force(rho, ac["canopy_cd"], cen, R, cs["length"], cs["width"], cs["thickness"],
+        L = self.awning.ext if self.awning else cs["length"]
+        out.append(aero.plate_force(rho, ac["canopy_cd"], cen, R, L, cs["width"], cs["thickness"],
                                     v_rel, ac["cp_max_frac"]))
         bodies = [self.b_canopy]
         # 기둥
@@ -262,6 +271,11 @@ class CanopySim:
         v_rel = wind - self._point_velocity(bc, self.b_base)
         out.append(aero.box_force(rho, ac["base_cd"], bc, Rb, tuple(2 * m.geom_size[self.g_base]), v_rel))
         bodies.append(self.b_base)
+        if self.awning:                                         # 카세트·앞 바·두 갈래·목 (원기둥)
+            for g, b in ((self.awning.g_cas, self.b_canopy), (self.awning.g_bar, self.b_canopy), (self.awning.g_fork, self.awning.b_gim), (self.awning.g_neck, self.b_base)):
+                p, h = d.geom_xpos[g], m.geom_size[g][1] * d.geom_xmat[g].reshape(3, 3)[:, 2]
+                out.append(aero.cylinder_force(rho, ac["pole_cd"], p - h, p + h, m.geom_size[g][0], wind - self._point_velocity(p, b)))
+                bodies.append(b)
         for pf, b in zip(out, bodies):
             mujoco.mj_applyFT(m, d, pf.force, np.zeros(3), pf.point, b, d.qfrc_applied)
         self.aero_last = out
@@ -290,10 +304,16 @@ class CanopySim:
                     N[ids.index(g)] += f[0]
         return N
 
-    def step(self, pitch: float = 0.0, roll: float = 0.0, v: float = 0.0, yaw_rate: float = 0.0, vy: float = 0.0) -> dict:
-        """제어 주기 한 번 (control_dt) 진행."""
+    def step(self, pitch: float = 0.0, roll: float = 0.0, v: float = 0.0, yaw_rate: float = 0.0, vy: float = 0.0,
+             extend: float | None = None, brake: bool | None = None) -> dict:
+        """제어 주기 한 번 (control_dt) 진행. extend [m]·brake는 어닝형만 쓴다 (None = 앞의 명령 유지)."""
         m, d = self.model, self.data
         tgt = np.clip([pitch, roll], -self.tilt_limit, self.tilt_limit)
+        if self.awning:
+            self.awning.command(extend, brake)
+            tgt[0] = min(tgt[0], front_pitch_limit(self.cfg, max(self.awning.ext, self.awning.ext_cmd)))
+            if not self.awning.released:                        # 제동기가 완전히 풀리기 전에는 바퀴를 구동하지 않음
+                v = vy = yaw_rate = 0.0
         # 명령 변화 속도 제한 (가정): 목표가 갑자기 튀어도 서서히 따라감
         step = self.tilt_rate * self.control_dt
         self.tilt_target = self.tilt_target + np.clip(tgt - self.tilt_target, -step, step)
@@ -302,16 +322,21 @@ class CanopySim:
         self.wheels.push_command(self.wheel_targets(v, yaw_rate, vy))
         forces = self.apply_aero(self.t)
         lo_t, hi_t = self.tilt.update(d.qpos[self.tilt_q], d.qvel[self.tilt_v], self.control_dt)
-        lo_w, hi_w = self.wheels.update(None, d.actuator_velocity[2:] if self.mecanum else d.qvel[self.wheel_v], self.control_dt)
+        lo_w, hi_w = self.wheels.update(None, d.actuator_velocity[2:6] if self.mecanum else d.qvel[self.wheel_v], self.control_dt)
         if self.mecanum:                     # 바퀴가 바닥을 누르는 힘 × 마찰계수보다 세게 밀 수 없음 (뜬 바퀴는 0)
             grip = self.cfg["robot"]["wheels"]["friction"] * self._wheel_load() * self.cfg["robot"]["wheels"]["radius"] / math.sqrt(2)
             lo_w, hi_w = np.maximum(lo_w, -grip), np.minimum(hi_w, grip)
+        if self.awning and not self.awning.released:
+            lo_w, hi_w = np.zeros(4), np.zeros(4)
+            self.wheels.last_tau = np.zeros(4)
         fr = m.actuator_forcerange
         fr[:2, 0], fr[:2, 1] = lo_t, hi_t
-        fr[2:, 0], fr[2:, 1] = lo_w, hi_w
+        fr[2:6, 0], fr[2:6, 1] = lo_w, hi_w
         d.ctrl[:2] = self.tilt.cmd
-        d.ctrl[2:] = self.wheels.cmd
+        d.ctrl[2:6] = self.wheels.cmd
         mujoco.mj_step(m, d, self.substeps)
+        if self.awning:
+            self.awning.after_step()
         self.t += self.substeps * self.dt
         self.k += 1
         rec = self._record(forces)
@@ -371,6 +396,8 @@ class CanopySim:
             "person_dist_m": round(dist, 4),
             "canopy_normal": self.canopy_normal().round(4).tolist(),
         }
+        if self.awning:
+            rec.update(self.awning.record())
         if self.exposure is not None and (self.k % self.exposure_every == 0 or self.last_exposure is None):
             r = self._update_exposure()
             rec["exposure"] = {"rain_blocked": r.rain_blocked_ratio, "dry_area": round(r.dry_area_ratio, 4),
@@ -415,4 +442,5 @@ class CanopySim:
             "mean_sun_blocked": mean("sun_blocked"), "mean_shade_area": mean("shade_area"),
             "events": self.events[:200], "n_events": len(self.events),
             "total_mass_kg": round(self.total_mass, 3),
+            **({"awning": self.awning.summary()} if self.awning else {}),
         }

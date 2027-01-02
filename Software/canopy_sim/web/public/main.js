@@ -97,6 +97,7 @@ async function runSim() {
   const q = new URLSearchParams(st.lastQuery);
   q.delete("dt"); q.set("duration", $("sim-dur").value);
   q.set("controller", $("ctrl").value); q.set("tilt_motor", $("tilt-motor").value);
+  if ($("design").value) q.set("variant", $("design").value);
   q.set("posture", $("posture").value); q.set("facing", $("facing").value);
   q.set("pitch", $("c-pitch").value); q.set("roll", $("c-roll").value);
   $("sim-status").textContent = "물리 계산 중... (길이에 따라 수십 초 걸릴 수 있음)";
@@ -110,6 +111,14 @@ async function runSim() {
 }
 for (const id of ["ctrl", "tilt-motor", "sim-dur", "c-pitch", "c-roll", "sim-on", "posture", "facing"]) $(id).addEventListener("change", () => runSim());
 $("sim-run").addEventListener("click", () => runSim());
+async function loadScene() {
+  const v = $("design").value;
+  const b = await (await fetch("/api/scene" + (v ? `?variant=${v}` : ""))).json();
+  if (!b.ok) { toast(b.error ?? "장면을 불러오지 못했습니다"); return; }
+  if (v !== $("design").value) return;             // 그 사이 다른 설계를 고름
+  view.setScene(b);
+}
+$("design").addEventListener("change", async () => { await loadScene(); runSim(); });
 $("ctrl").addEventListener("change", () => document.querySelectorAll(".ctrl-manual").forEach((e) => e.classList.toggle("hidden", $("ctrl").value !== "manual")));
 
 const pct = (v) => (v === null || v === undefined ? "-" : `${(v * 100).toFixed(0)} %`);
@@ -119,12 +128,15 @@ function renderSim(b) {
   $("sim-status").textContent = `계산 ${b.wall_s}s (실시간의 ${b.realtime_factor}배) · 제어: ${b.controller}` + (S.tipped ? " · ⚠ 넘어짐" : "");
   const arr = (a, d = 2) => a.map((x) => (+x).toFixed(d)).join(" / ");
   table("simtab", [
-    ["기울기 모터", `${mi.tilt.name} · 최대 ${mi.tilt.stall_nm} N·m` + (mi.tilt.verified ? "" : ' <span class="est">(사양 미확인)</span>')],
+    ["기울기 모터", `${mi.tilt.name}${mi.tilt.count[0] > 1 ? ` · pitch ${mi.tilt.count[0]}개, roll ${mi.tilt.count[1]}개 · 1개` : " ·"} 최대 ${mi.tilt.stall_nm} N·m` + (mi.tilt.verified ? "" : ' <span class="est">(사양 미확인)</span>')],
     ["바퀴 모터", `${mi.wheel.name} · 최대 ${mi.wheel.stall_nm} N·m` + (mi.wheel.verified ? "" : ' <span class="est">(사양 미확인)</span>')],
     ["넘어짐", S.tipped ? `예 (${S.tipped_at_s.toFixed(2)} s)` : `아니오 (최대 기울기 ${S.max_base_tilt_deg}°)`],
     ["기울기 토크 한계 시간 (pitch/roll)", `${arr(tm.saturated_s)} s`],
     ["버티지 못한 시간 (pitch/roll)", `${arr(tm.hold_fail_s)} s`],
     ["필요 토크 최대 (pitch/roll)", `${arr(tm.peak_demand_nm)} N·m`],
+    ...(S.awning ? [["펼침 길이 (평균 / 최소)", `${(S.awning.mean_ext_m * 100).toFixed(0)} / ${(S.awning.min_ext_m * 100).toFixed(0)} cm`],
+      ["제동기 (체결 횟수 / 시간)", `${S.awning.brake_count}회 / ${S.awning.brake_engaged_s.toFixed(1)} s`],
+      ["롤러 토크 최대", `${S.awning.roller_max_nm.toFixed(2)} N·m`]] : []),
     ["바퀴 토크 한계 시간", `${arr(wm.saturated_s, 1)} s`],
     ["시작 위치에서 이동한 거리", `${S.base_displacement_m.toFixed(2)} m`],
     ["비를 막은 비율 (평균)", pct(S.mean_rain_blocked)],
@@ -194,13 +206,15 @@ function render(b) {
 }
 
 // ------------------------------------------------------------------ HUD
+const BRAKE = { engaged: "체결", released: "해제", engaging: "체결 중", releasing: "해제 중" };
 function simHud() {
   const fr = view.simFrameAt(view.simT);
   if (!fr) return "물리: 없음\n";
   const p = (v) => (v === null || v === undefined ? " -" : `${(v * 100).toFixed(0).padStart(3)}%`);
   return `물리: 캐노피 pitch ${fr.tilt_q_deg[0].toFixed(1)}° roll ${fr.tilt_q_deg[1].toFixed(1)}°` +
     (fr.tilt_sat[0] || fr.tilt_sat[1] ? "  ⚠토크 한계" : "") + (fr.base_tilt_deg > 10 ? `  ⚠베이스 ${fr.base_tilt_deg.toFixed(0)}°` : "") +
-    `\n      비 막음 ${p(fr.rain_blocked)}  햇빛 가림 ${p(fr.sun_blocked)}  사람 거리 ${fr.person_dist_m.toFixed(2)} m\n`;
+    `\n      비 막음 ${p(fr.rain_blocked)}  햇빛 가림 ${p(fr.sun_blocked)}  사람 거리 ${fr.person_dist_m.toFixed(2)} m\n` +
+    (fr.brake ? `      펼침 ${(fr.ext_m * 100).toFixed(0)} cm  제동기 ${BRAKE[fr.brake]}\n` : "");
 }
 const POSE = { stand: "서 있음", sit_chair: "의자에 앉음", sit_floor: "바닥에 앉음", lie: "누움", lie_side: "옆으로 누움" };
 function poseHud() {
@@ -235,8 +249,7 @@ view.onFrame = (w) => {
 };
 
 // ------------------------------------------------------------------ 시작
-const sceneDesc = await (await fetch("/api/scene")).json();
-view.setScene(sceneDesc);
+await loadScene();
 if (!BENCH) {
   await load();
 } else {

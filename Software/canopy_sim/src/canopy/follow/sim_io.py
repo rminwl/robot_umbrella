@@ -94,4 +94,4 @@ class SimMotor:
     def step(self) -> None:
         if len(self.queue) > 0:
             self.cmd = self.queue.pop(0)
-        self.sim.step(0.0, 0.0, self.cmd.vx, self.cmd.yaw_rate, self.cmd.vy)
+        self.sim.step(0.0, 0.0, self.cmd.vx, self.cmd.yaw_rate, self.cmd.vy, brake=self.cmd.brake)

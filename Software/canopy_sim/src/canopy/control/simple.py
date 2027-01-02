@@ -33,7 +33,7 @@ def rain_facing(sim) -> dict:
         n = rain_facing_normal(-np.asarray(w.sun_dir), yaw)
     else:
         return level(sim)
-    p, r = tilt_for_normal(n, sim.tilt_limit)
+    p, r = tilt_for_normal(n, sim.tilt_limit, sim.gimbal_order)
     return {"pitch": p, "roll": r}
 
 

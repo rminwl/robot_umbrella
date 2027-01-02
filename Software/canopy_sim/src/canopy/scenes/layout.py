@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..config import load_yaml
+from ..physics.awning import gimbal_order
 from ..physics.model import geometry
 from ..physics.person import joints_local, segments_from_joints
 
@@ -24,7 +25,7 @@ def robot_layout(cfg: dict | None = None) -> dict[str, Any]:
                   "phys": {"base_center_z": g.base_center_z, "wheel_x": g.wheel_x, "wheel_y": g.wheel_y,
                            "wheel_z_rel": r["wheels"]["radius"] - g.base_center_z,
                            "pivot_z_rel": g.pivot_z_rel, "canopy_offset": g.canopy_offset,
-                           "gimbal_x": g.gimbal_x, "canopy_fwd": g.canopy_fwd}},
+                           "gimbal_order": gimbal_order(c), "gimbal_x": g.gimbal_x, "canopy_fwd": g.canopy_fwd}},
         "person": {**p, "segments": [{"name": s.name, "group": s.group, "radius": s.radius, "a": s.a.round(4).tolist(),
                                       "b": None if s.b is None else s.b.round(4).tolist()} for s in segs]},
         # 물리 결과가 오기 전 기본 자세
