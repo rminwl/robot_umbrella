@@ -176,7 +176,7 @@ RDS3235는 270° 서보라 그대로는 바퀴로 쓸 수 없습니다. 실물�
 
 ### 모터를 바꿀 때 할 일
 
-1. `config/robot.yaml`의 `motors`에 토크, 속도, 전압, 전류를 넣고 `motor_assignment`를 바꿉니다.
+1. `config/robot.yaml`의 `motors`에 토크, 속도, 전압, 전류를 넣고 `config/umbrella/robot.yaml`의 `motor_assignment`를 바꿉니다.
 2. `python -m canopy.physics.design`으로 한계 풍속을 다시 계산합니다. 새 모델이면 `capability.py`의 `CANDIDATES`에도 추가합니다.
 3. 기준 제어기는 허용 기울기 표를 자동으로 다시 만듭니다. **PPO는 다시 평가하고, 성능이 떨어지면 다시 학습합니다.**
 4. 실물은 `config/hardware.yaml`과 `firmware/esp32_motor/protocol.h`의 펄스 값을 다시 맞춥니다.
@@ -191,4 +191,4 @@ GPU 학습에서는 토크·속도·지연을 에피소드마다 조금씩 바�
 - SB3의 PPO CPU 권장: [PPO 문서](https://stable-baselines3.readthedocs.io/en/master/modules/ppo.html)
 - GPU 학습: [mjlab 논문](https://arxiv.org/abs/2601.22074), [RSL-RL](https://github.com/leggedrobotics/rsl_rl)
 - 모터: [DS3235 데이터시트](https://hajim.rochester.edu/me/sites/kelley/me240/DS3235-270_datasheet.pdf), [RDS5160 판매처](https://aifitlab.com/collections/dsservo-motor/products/dsservo-rds5160-servo-motor), [RDS51150 판매처](https://www.ayzeze.co.nl/en/products/6948d6a66ecc8701bca7ea87)
-- 프로젝트 내부: [`papers.md`](papers.md), [`physics.md`](physics.md), [`rl.md`](rl.md), [`hardware_design.md`](hardware_design.md)
+- 프로젝트 내부: [`papers.md`](papers.md), [`physics.md`](physics.md), [`rl.md`](rl.md), [`design_umbrella.md`](umbrella/design_umbrella.md)

@@ -1,10 +1,10 @@
 # 추가 설계안: awning (어닝형)
 
-기존 설계([`hardware_design.md`](hardware_design.md))와 나란히 비교하기 위한 설계안입니다. 기본 설계는 바뀌지 않았고, `variant`를 지정할 때만 쓰입니다.
+기존 설계([`design_umbrella.md`](../umbrella/design_umbrella.md))와 나란히 비교하기 위한 설계안입니다. 기본 설계는 바뀌지 않았고, `variant`를 지정할 때만 쓰입니다.
 
-> ★ 시뮬레이션 결과입니다. 무게, 마찰, 천 장력, 제동력은 가정값입니다 ([`assumptions.md`](assumptions.md) A75~A85).
+> ★ 시뮬레이션 결과입니다. 무게, 마찰, 천 장력, 제동력은 가정값입니다 ([`assumptions.md`](../assumptions.md) A75~A85).
 
-![펼친 모습과 반쯤 감은 모습](img/awning.png)
+![펼친 모습과 반쯤 감은 모습](design_awning.png)
 
 ## 1. 구조
 
@@ -118,8 +118,8 @@ A~D에서는 사람이 계속 걸어 제동기가 거의 걸리지 않습니다.
 .\.venv\Scripts\python.exe -m canopy.server                                  # 물리 > 설계에서 awning 선택
 .\.venv\Scripts\python.exe -m canopy.physics.compare_designs                 # 5절 (약 3분 30초)
 .\.venv\Scripts\python.exe -m canopy.follow.evaluate --only scenarios --variant awning [--names E] [--release 1.5]
-.\.venv\Scripts\python.exe -m canopy.physics.awning_design                   # 1단계 계산 (원안과 해결안)
-.\.venv\Scripts\python.exe -m canopy.physics.awning_options                  # 두 갈래, 제동기, 3절의 표
+.\.venv\Scripts\python.exe -m canopy.awning.awning_design                   # 1단계 계산 (원안과 해결안)
+.\.venv\Scripts\python.exe -m canopy.awning.awning_options                  # 두 갈래, 제동기, 3절의 표
 ```
 
 PPO 재학습, 펌웨어, 실물 모터 구동은 이번 범위에 없습니다.

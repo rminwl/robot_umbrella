@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..config import PROJECT_ROOT, load_yaml
+from ..config import PROJECT_ROOT
 
 
 def make_env(rank: int, seed: int, profile: str | None = None):

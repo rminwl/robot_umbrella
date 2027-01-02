@@ -14,8 +14,8 @@ from functools import lru_cache
 
 import numpy as np
 
-from ..config import load_yaml
-from ..physics.awning import gimbal_order
+from ..config import robot_config
+from ..awning.awning import gimbal_order
 from ..physics.person import JOINT_NAMES
 from .geometry import tilt_for_normal
 
@@ -38,7 +38,7 @@ def tilt_allow_table(tilt_motor: str | None = None, robot_json: str | None = Non
     """풍속(캐노피 높이) → 허용 최대 기울기 [rad]. 모든 바람 방향·기울기 방향 중 가장 나쁜 경우."""
     from ..physics.capability import static_loads
     from ..physics.sim import CanopySim
-    cfg = json.loads(robot_json) if robot_json else load_yaml("robot.yaml")
+    cfg = json.loads(robot_json) if robot_json else robot_config()
     sim = CanopySim(cfg, tilt_motor=tilt_motor, exposure=False)
     stall = sim.tilt_spec.stall_torque_nm
     lim = math.radians(cfg["robot"]["canopy_tilt_limit_deg"])

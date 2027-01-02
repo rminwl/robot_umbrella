@@ -1,0 +1,12 @@
+# 이전 베이스 (4바퀴 미끄럼 회전, 캐노피가 로봇 중앙 위). 이미 학습한 PPO 결과(docs/rl.md)와 비교를 재현할 때만 쓴다.
+# umbrella/robot.yaml 위에 덮어쓰는 값만 적는다.
+robot:
+  drive: skid
+  base: {length: 0.60, width: 0.50, height: 0.25, ground_clearance: 0.05, mass: 8.0}
+  wheels: {radius: 0.10, x_offset: 0.20, friction: 0.9}
+  pole: {height: 2.00}
+  canopy: {length: 1.60, width: 1.20}
+  gimbal: {forward_m: 0.0}
+  ballast: null
+servo_model: {tilt_cmd_rate_deg_s: 60.0}
+person: {position_xy: [0.70, 0.0]}

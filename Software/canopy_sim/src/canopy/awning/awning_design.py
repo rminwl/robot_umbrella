@@ -1,6 +1,6 @@
 """어닝형(awning) 설계 1단계: 정적 계산만. 시뮬레이션 모델과 설정은 바꾸지 않는다.
 
-사용: python -m canopy.physics.awning_design [--out outputs/design]
+사용: python -m canopy.awning.awning_design [--out outputs/design]
 힘과 판정은 capability.static_loads와 같다 (시험에서 기존 설계로 서로 비교). 바람 힘은 풍속²에 비례하므로 1 m/s에서 한 번만 계산한다.
 좌표: 몸체 x 앞, z 바닥에서 위. 캐노피 부품은 카세트 중심(기둥 위, x=0)에서 잰 앞쪽 거리로 적는다.
 """
@@ -13,11 +13,11 @@ from pathlib import Path
 
 import numpy as np
 
-from ..config import PROJECT_ROOT, load_yaml
+from ..config import PROJECT_ROOT, robot_config
 from ..control.geometry import tilt_for_normal
-from . import aero
-from .model import ARM_KG_PER_M, geometry, robot_config
-from .motors import MotorSpec
+from ..physics import aero
+from ..physics.model import ARM_KG_PER_M, geometry
+from ..physics.motors import MotorSpec
 
 G = 9.81
 DIRS = np.radians(np.arange(0, 360, 30))

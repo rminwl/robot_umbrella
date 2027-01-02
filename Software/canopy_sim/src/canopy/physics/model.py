@@ -10,8 +10,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..config import load_yaml
-from . import awning as aw
+from ..config import robot_config
+from ..awning import awning as aw
 from .person import joints_local, segments_from_joints
 
 TILT_JOINTS = ["canopy_pitch", "canopy_roll"]
@@ -58,22 +58,6 @@ ROLLER_FRICTION = 0.02          # 가정: 메카넘 롤러가 구르는 방향�
 ARM_KG_PER_M = 1.0              # 가정: 기둥 꼭대기에서 앞으로 나온 팔의 무게
 
 
-def robot_config(variant: str | None = None) -> dict:
-    """robot.yaml에 설계안(variants)을 덮어쓴 설정."""
-    cfg = load_yaml("robot.yaml")
-    if variant:
-        if variant not in cfg["variants"]:
-            raise ValueError(f"설계안은 {list(cfg['variants'])} 중 하나")
-        def merge(a, b):
-            for k, v in b.items():
-                if isinstance(v, dict) and isinstance(a.get(k), dict):
-                    merge(a[k], v)
-                else:
-                    a[k] = v
-        merge(cfg, cfg["variants"][variant])
-    return cfg
-
-
 def mecanum_wheel_speeds(geo, radius: float, vx, vy, w) -> np.ndarray:
     """몸체 속도 → 바퀴 각속도 [rad/s] (앞왼, 앞오, 뒤왼, 뒤오)."""
     k = (geo.wheel_x + geo.wheel_y) * w
@@ -107,7 +91,7 @@ def _obstacle_xml(o: dict, height: float) -> str:
 
 
 def build_mjcf(cfg: dict | None = None, obstacles: list[dict] | None = None) -> str:
-    cfg = cfg or load_yaml("robot.yaml")
+    cfg = cfg or robot_config()
     r, p, sim = cfg["robot"], cfg["person"], cfg["sim"]
     b, w, pole, can, gim = r["base"], r["wheels"], r["pole"], r["canopy"], r["gimbal"]
     g = geometry(cfg)

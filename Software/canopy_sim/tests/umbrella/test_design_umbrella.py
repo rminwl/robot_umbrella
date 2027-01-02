@@ -5,13 +5,12 @@ import mujoco
 import numpy as np
 import pytest
 
-from canopy.config import load_yaml
+from canopy.config import load_yaml, robot_config
 from canopy.control.pose_aware import PoseAwareController
 from canopy.control.safety import SafetyShield
 from canopy.hardware.motion import motion_stats
 from canopy.physics.capability import static_loads
 from canopy.physics.design import worst
-from canopy.physics.model import robot_config
 from canopy.physics.runner import get_sim, run_scenario
 from canopy.physics.sim import CanopySim, WeatherInput, mecanum_wheel_speeds
 

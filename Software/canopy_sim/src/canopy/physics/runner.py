@@ -4,9 +4,9 @@ from __future__ import annotations
 import threading
 import time
 
-from ..control.brake import WithBrake
+from ..awning.brake import WithBrake
+from ..config import robot_config
 from ..control.simple import make_controller
-from .model import robot_config
 from .person import segments_from_joints
 from .poses import PersonMotion
 from .sim import CanopySim, WeatherInput

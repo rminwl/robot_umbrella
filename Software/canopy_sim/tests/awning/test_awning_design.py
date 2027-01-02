@@ -4,9 +4,9 @@ import math
 import numpy as np
 import pytest
 
-from canopy.physics.awning_design import A, Static, arms, roller
+from canopy.awning.awning_design import A, Static, arms, roller
+from canopy.config import robot_config
 from canopy.physics.capability import static_loads
-from canopy.physics.model import robot_config
 from canopy.physics.sim import CanopySim
 
 
@@ -42,8 +42,8 @@ def test_arms_fit_and_roller_needs_many_turns():
 
 
 def test_moving_pivot_forward_halves_still_torque_and_brake_fits_weight():
-    from canopy.physics.awning_design import stalls
-    from canopy.physics.awning_options import brake, option
+    from canopy.awning.awning_design import stalls
+    from canopy.awning.awning_options import brake, option
     cfg = robot_config()
     assert option(cfg, 0.20, 0.0)["still"] < 0.65 * option(cfg, 0.0, 0.0)["still"]
     rows = [b for b in brake(cfg, 0.20, stalls(cfg)["RDS51150"]) if b["tilt"] is not None]
@@ -51,7 +51,7 @@ def test_moving_pivot_forward_halves_still_torque_and_brake_fits_weight():
 
 
 def test_two_pitch_motors_share_the_still_torque():
-    from canopy.physics.awning_options import fork
+    from canopy.awning.awning_options import fork
     cfg = robot_config()
     one = max(abs(Static(cfg, e).loads(0.0, 0.0, 0.0)["tg"][0]) for e in (0.0, 0.6, 1.2))
     f = fork(cfg, 0.0)

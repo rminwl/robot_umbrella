@@ -7,7 +7,7 @@ import sys
 import numpy as np
 import pytest
 
-from canopy.config import PROJECT_ROOT, load_yaml
+from canopy.config import PROJECT_ROOT, load_yaml, robot_config
 from canopy.follow.controller import FOLLOW, LOST, STOP, FollowController
 from canopy.follow.metrics import precision_recall
 from canopy.follow.planner import Circles, Planner
@@ -15,7 +15,7 @@ from canopy.follow.runner import run
 from canopy.follow.types import OBSTACLE, OTHER_PERSON, TARGET, LidarScan, SensorInput, UwbFrame
 from canopy.follow.uwb import predicted_ranges
 
-CFG, ROBOT = load_yaml("follow.yaml"), load_yaml("robot.yaml")
+CFG, ROBOT = load_yaml("follow.yaml"), robot_config()
 
 
 def test_control_code_does_not_import_mujoco():

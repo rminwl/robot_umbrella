@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
 
-from canopy.config import load_yaml
+from canopy.config import load_yaml, robot_config
 from canopy.control.pose_aware import PoseAwareController
 from canopy.control.safety import SafetyShield
 from canopy.physics.person import JOINT_NAMES, joints_local
@@ -16,7 +16,7 @@ from canopy.physics.runner import run_scenario
 from canopy.physics.sim import CanopySim, WeatherInput
 from canopy.sensors.rgb_tof import RgbTofFusion, RgbTofSimulator, tof_max_range
 
-RL, RC, SC = load_yaml("rl.yaml"), load_yaml("robot.yaml"), load_yaml("sensors.yaml")
+RL, RC, SC = load_yaml("rl.yaml"), robot_config(), load_yaml("sensors.yaml")
 BONES = [("hip_l", "knee_l"), ("knee_r", "ankle_r"), ("shoulder_l", "elbow_l"), ("elbow_r", "wrist_r"), ("neck", "hip_mid")]
 
 

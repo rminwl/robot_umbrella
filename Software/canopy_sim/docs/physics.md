@@ -1,8 +1,8 @@
 # 5단계: 로봇 물리 (MuJoCo)
 
-> ★ 이 문서의 수치는 **이전 베이스**(`config/robot.yaml`의 `variants.old`) 기준입니다. 새 구조는 [`hardware_design.md`](hardware_design.md)를 보세요.
+> ★ 이 문서의 수치는 **이전 베이스**(`config/umbrella/robot_old.yaml`) 기준입니다. 새 구조는 [`design_umbrella.md`](umbrella/design_umbrella.md)를 보세요.
 
-★ 로봇·사람의 치수·무게는 전부 가정값입니다 (`config/robot.yaml`, `docs/assumptions.md` A33, A38~A54).
+★ 로봇·사람의 치수·무게는 전부 가정값입니다 (`config/umbrella/robot_old.yaml`, `config/robot.yaml`, `docs/assumptions.md` A33, A38~A54).
 결과(특히 넘어짐)는 이 가정에 크게 좌우됩니다.
 
 ## 1. 모델

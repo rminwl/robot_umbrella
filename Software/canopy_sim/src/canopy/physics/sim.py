@@ -12,10 +12,10 @@ from typing import Callable
 import mujoco
 import numpy as np
 
-from ..config import load_yaml
+from ..config import robot_config
 from ..mapping.convert import MappingParams, effective_precip, to_physics
 from . import aero
-from .awning import Awning, front_pitch_limit, gimbal_order, tilt_counts
+from ..awning.awning import Awning, front_pitch_limit, gimbal_order, tilt_counts
 from .exposure import ExposureTracker
 from .model import TILT_JOINTS, WHEEL_JOINTS, build_mjcf, geometry, mecanum_wheel_speeds
 from .motors import MotorSpec, make_group
@@ -88,7 +88,7 @@ class CanopySim:
                  exposure: bool = True, keep_log: bool = True, obstacles: list[dict] | None = None):
         """obstacles: Scene.obstacles() 목록 (없으면 기존과 같은 빈 평지)."""
         self.keep_log = keep_log      # False면 기록 dict를 만들지 않음 (학습 속도용)
-        self.cfg = cfg or load_yaml("robot.yaml")
+        self.cfg = cfg or robot_config()
         c = self.cfg
         self.model = mujoco.MjModel.from_xml_string(build_mjcf(c, obstacles))
         self.data = mujoco.MjData(self.model)

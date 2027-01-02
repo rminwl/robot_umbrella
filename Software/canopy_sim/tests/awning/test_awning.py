@@ -1,4 +1,4 @@
-"""어닝형(variants.awning): 펼침, 제동기, 제어, 추종, 서버."""
+"""어닝형(config/awning/robot.yaml): 펼침, 제동기, 제어, 추종, 서버."""
 import math
 
 import mujoco
@@ -6,13 +6,13 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from canopy.config import load_yaml
-from canopy.control.brake import BrakeSequencer
+from canopy.config import load_yaml, robot_config
+from canopy.awning.brake import BrakeSequencer
 from canopy.control.geometry import tilt_for_normal
 from canopy.control.pose_aware import PoseAwareController
-from canopy.physics.awning import front_pitch_limit
+from canopy.awning.awning import front_pitch_limit
 from canopy.physics.capability import static_loads
-from canopy.physics.model import geometry, robot_config
+from canopy.physics.model import geometry
 from canopy.physics.runner import get_sim, run_scenario
 from canopy.physics.sim import CanopySim, WeatherInput
 from canopy.server.app import create_app

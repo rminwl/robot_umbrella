@@ -22,15 +22,15 @@
 | 6 | 기준 제어기와 PPO 학습 | 완료 | [`rl.md`](docs/rl.md) |
 | 7 | 실제 사람 관절 입력 인터페이스 (가짜 자료로 시험) | 완료 | [`pose_input.md`](docs/pose_input.md) |
 | 8 | 사람 자세(앉기·눕기) 대응, RGB + ToF 관절 입력 (센서는 흉내) | 시뮬레이션만 | [`posture.md`](docs/posture.md) |
-| 9 | 로봇 구조 재설계(메카넘 베이스, 앞으로 낸 캐노피)와 실물 모터 재생 | 시뮬레이션만, 실물 미시험 | [`hardware_design.md`](docs/hardware_design.md) |
+| 9 | 로봇 구조 재설계(메카넘 베이스, 앞으로 낸 캐노피)와 실물 모터 재생 | 시뮬레이션만, 실물 미시험 | [`design_umbrella.md`](docs/umbrella/design_umbrella.md) |
 | 10 | 사람 추종 + 장애물 회피 (UWB 태그 + 2D LiDAR) | 시뮬레이션만, 실물 미시험 | [`follow.md`](docs/follow.md) |
-| 11 | 추가 설계안 awning(어닝형): 펼침 캐노피 + 제동기, 기존 설계와 비교 | 시뮬레이션만 | [`design_awning.md`](docs/design_awning.md) |
+| 11 | 추가 설계안 awning(어닝형): 펼침 캐노피 + 제동기, 기존 설계와 비교 | 시뮬레이션만 | [`design_awning.md`](docs/awning/design_awning.md) |
 
 시험: `pytest` 332개 통과 (2027-01-02).
 
 ## 주요 결과
 
-> 아래는 이전 베이스의 결과입니다. 새 구조의 결과는 [`hardware_design.md`](docs/hardware_design.md) 5절에 있습니다.
+> 아래는 이전 베이스의 결과입니다. 새 구조의 결과는 [`design_umbrella.md`](docs/umbrella/design_umbrella.md) 5절에 있습니다.
 
 **모터·넘어짐 한계** (캐노피 높이 풍속, 가장 불리한 방향, 정적 분석):
 
@@ -134,7 +134,7 @@ ROS 2는 쓰지 않습니다. 이 도구는 실물 모터로 아무것도 보내
 
 ### 실물 모터로 재현 (9단계)
 
-가상 로봇이 움직인 결과를 서보 명령으로 바꿉니다. `--port`를 주지 않으면 파일만 만듭니다. 설명: [`docs/hardware_design.md`](docs/hardware_design.md) 6절
+가상 로봇이 움직인 결과를 서보 명령으로 바꿉니다. `--port`를 주지 않으면 파일만 만듭니다. 설명: [`docs/umbrella/design_umbrella.md`](docs/umbrella/design_umbrella.md) 6절
 
 ```powershell
 .\.venv\Scripts\python.exe -m canopy.hardware.play --posture lie --seed 7

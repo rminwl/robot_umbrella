@@ -87,4 +87,4 @@ FakePoseSource (시험용 가짜 사람) ─────────────
 1. 자세 추정 장치(카메라·라이다)와 프로그램, 그 좌표축과 로봇에 붙는 위치 → `camera_on_robot`.
 2. 실제 지연·잡음 측정 → `config/rl.yaml` sensors.person (지금 3 cm, 0.1 s 가정).
 3. 여러 사람이 보일 때 누구를 따라갈지 (지금은 한 사람만 받음).
-4. 실물 모터 출력 — 2026-12-29에 `canopy.hardware.play`로 추가 ([`hardware_design.md`](hardware_design.md) 6절). 이 문서의 `live.py`는 여전히 파일에만 기록함.
+4. 실물 모터 출력 — 2026-12-29에 `canopy.hardware.play`로 추가 ([`design_umbrella.md`](umbrella/design_umbrella.md) 6절). 이 문서의 `live.py`는 여전히 파일에만 기록함.

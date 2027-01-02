@@ -1,0 +1,38 @@
+# 새 설계 awning: umbrella/robot.yaml 위에 덮어쓰는 값만 적는다 (여기 없는 값은 umbrella와 같음).
+# 어닝형: 카세트에서 천을 앞으로 펼치는 설계 (docs/awning/design_awning.md). 기본 설계와 비교용. 무게·마찰·장력은 가정 (A75~A85)
+robot:
+  canopy: {length: 1.20, width: 1.60, forward_m: 0.40, mass: 0.0}   # length = 완전히 펼친 길이. 무게는 아래 awning에
+  gimbal: {forward_m: 0.20, order: [roll, pitch]}                  # 기둥 → roll → 좌우 두 갈래 → pitch 모터 2개
+  awning:
+    start_ext_m: 1.20              # 시작할 때 펼침 (기존 설계와 같은 조건)
+    cassette_kg: 2.0
+    cassette_d_m: 0.12
+    fabric_kg_m2: 0.20
+    fabric_t_m: 0.0003
+    arms_kg: 1.1                   # 접이식 팔 2개
+    arm_link_m: 0.65
+    shoulder_y_m: 0.74
+    bar_kg: 0.35
+    bar_d_m: 0.025
+    neck_kg: 0.2                   # 기둥 위 앞으로 굽은 목
+    neck_z_m: 1.95
+    fork_kg: 1.5                   # 두 갈래 받침 + 추가 모터
+    fork_half_width_m: 0.50
+    fork_d_m: 0.03
+    tension_n: 40.0                # 팔 스프링이 천을 당기는 힘
+    roller_d_m: 0.040
+    roller_eff: 0.8
+    roller_stall_nm: 4.41          # 45 kg·cm (Pololu 37D 131:1 판매 페이지)
+    reel_ms: 0.13                  # 위 모터가 장력 40 N에서 낼 수 있는 속도 (계산)
+    reel_kp: 2000.0
+    min_front_edge_z_m: 2.00       # 앞 끝이 이보다 낮아지지 않게 앞 숙임을 제한
+  brake:                           # 베이스 아래 발판 4개를 작동기 하나가 누름
+    mass_kg: 1.5
+    press_n: 300.0
+    pad_radius_m: 0.30
+    clearance_m: 0.02
+    release_s: 0.5                 # 체결·해제에 걸리는 시간
+    mu_dry: 0.6
+    mu_wet: 0.3
+    engage_after_s: 1.0            # 이만큼 멈춰 있으면 체결
+motor_assignment: {tilt: RDS51150, tilt_count: {pitch: 2, roll: 1}}

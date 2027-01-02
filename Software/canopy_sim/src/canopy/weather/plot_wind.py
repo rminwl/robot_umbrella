@@ -17,7 +17,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-from ..config import PROJECT_ROOT  # noqa: E402
+from ..config import PROJECT_ROOT
 from .scenario import MODES, Scenario, make_scenario  # noqa: E402
 
 plt.rcParams["font.family"] = ["Malgun Gothic", "DejaVu Sans"]

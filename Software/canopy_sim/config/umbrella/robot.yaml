@@ -1,0 +1,30 @@
+# 이전(기본) 설계 umbrella의 치수, 무게, 모터 선택. 두 설계가 함께 쓰는 값은 config/robot.yaml에 있다.
+# ★ 별도 표시가 없으면 전부 가정값. 설명: docs/umbrella/design_umbrella.md
+
+robot:
+  position_xy: [0.0, 0.0]          # 가정
+  # 2026-12-29 재설계: 넘어짐과 불필요한 동작(제자리 회전·앞뒤 왕복)을 없애는 구조 (근거: docs/umbrella/design_umbrella.md)
+  drive: mecanum                   # 네 바퀴 메카넘: 방향을 돌리지 않고 앞뒤·옆·대각선으로 이동
+  base:   {length: 0.80, width: 0.70, height: 0.20, ground_clearance: 0.05, mass: 30.0}  # [m, kg] 추(ballast) 포함
+  wheels: {radius: 0.075, width: 0.05, mass: 0.3, x_offset: 0.32, friction: 0.5}         # friction: 메카넘 롤러와 바닥 (가정)
+  pole:   {height: 2.05, radius: 0.03, mass: 1.5}                                         # 베이스 위 기둥
+  canopy: {length: 1.20, width: 1.60, thickness: 0.02, mass: 1.5}                         # 앞뒤 1.2 × 좌우 1.6 (누운 사람을 옆에서 덮음)
+  ballast: {mass: 18.0, x: -0.07, z: 0.10}                                                # base.mass 가운데 이만큼을 바닥에. x는 전체 무게중심이 베이스 중앙에 오는 값
+  canopy_tilt_limit_deg: 30.0      # 가정, 2축 기울기 한계
+  gimbal:
+    forward_m: 0.60                # 기둥에서 회전축까지 앞으로 나온 팔. 캐노피 앞 끝이 베이스보다 0.8 m 앞
+    pivot_below_canopy: 0.05       # 가정: 회전축이 판 중심보다 이만큼 아래 [m]
+    order: [pitch, roll]           # 기둥 → pitch(몸체 y축 둘레) → roll(pitch 뒤 x축 둘레) → 캐노피
+    armature: 0.02                 # 가정: 감속기 때문에 커지는 회전 관성 [kg·m²]
+    damping: 0.05                  # 가정 [N·m·s/rad]
+    hard_stop_margin_deg: 5.0      # 가정: 기계적 멈춤은 기울기 한계보다 5° 바깥 (한계 각도에서는 모터가 하중을 받음)
+  tip_angle_deg: 45.0              # 가정: 베이스가 이 각도 이상 기울면 '넘어짐'
+  lift_warn_s: 0.2                 # 가정: 한쪽 바퀴가 이 시간 이상 땅에서 뜨면 '들림' 기록
+
+# 모터. tilt(캐노피 2축)와 wheel(바퀴 4개)에 어떤 모델을 쓸지 고른다.
+# 사용자 결정(2026-12-28): 기울기는 '두 번째 모터', 바퀴는 RDS3235. 두 번째 모터 모델은 아직 미정 → 후보 중 기본값 사용.
+motor_assignment:
+  tilt: RDS51150                   # ★ 미정. 후보: RDS5160, RDS51150 (RDS3235로도 비교 가능)
+  wheel: RDS3235
+  tilt_gear_ratio: 1.0             # 가정: 서보 출력축 직결 (추가 감속 없음)
+  wheel_gear_ratio: 1.0            # 가정: 직결. RDS3235는 270° 서보라 무한 회전 개조가 필요 (확인 안 됨)

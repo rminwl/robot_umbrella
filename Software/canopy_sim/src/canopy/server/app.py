@@ -8,11 +8,10 @@ from fastapi import FastAPI, Query
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from ..config import PROJECT_ROOT, load_yaml
+from ..config import PROJECT_ROOT, robot_config
 from ..control.loop import SENSOR_CONTROLLERS
 from ..control.simple import CONTROLLERS as SIMPLE_CONTROLLERS
 from ..mapping.convert import MappingParams, mapping_dict
-from ..physics.model import robot_config
 from ..physics.poses import POSTURES
 from ..physics.runner import run_scenario
 from ..scenes.base import load_scene
@@ -33,7 +32,7 @@ CONTROLLERS = SIMPLE_CONTROLLERS + SENSOR_CONTROLLERS
 def create_app(service: WeatherService | None = None) -> FastAPI:
     svc = service or WeatherService.from_config()
     params = MappingParams.from_config()
-    robot_cfg = load_yaml("robot.yaml")
+    robot_cfg = robot_config()
     app = FastAPI(title="canopy_sim")
 
     @app.get("/api/regions")

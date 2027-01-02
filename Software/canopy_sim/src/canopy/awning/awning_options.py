@@ -1,13 +1,12 @@
-"""어닝형 1단계 보충: 해결안 비교(무게 가정 ±30 %, 감속비)와 제동기가 누르는 힘. 사용: python -m canopy.physics.awning_options"""
+"""어닝형 1단계 보충: 해결안 비교(무게 가정 ±30 %, 감속비)와 제동기가 누르는 힘. 사용: python -m canopy.awning.awning_options"""
 from __future__ import annotations
 
 import json
 
 import numpy as np
 
-from ..config import PROJECT_ROOT
+from ..config import PROJECT_ROOT, robot_config
 from .awning_design import A, G, SPEEDS, Static, limit, stalls
-from .model import robot_config
 
 MASS_KEYS = ("cassette_kg", "fabric_kg_m2", "arms_kg", "bar_kg")
 PAD_R = 0.30            # 가정: 제동 발판 4개까지의 거리 [m] (베이스 아래, 작동기는 하나)
@@ -69,10 +68,10 @@ def brake(cfg, px: float, stall: float) -> list[dict]:
 
 
 def final_static() -> dict:
-    """구현한 구조(robot.yaml awning)의 정적 한계. 실제 시뮬레이션 모델과 capability.static_loads로 계산. 토크는 모터 하나 기준."""
-    from .capability import static_loads
-    from .design import DIRS, poses
-    from .sim import CanopySim
+    """구현한 구조(config/awning/robot.yaml)의 정적 한계. 실제 시뮬레이션 모델과 capability.static_loads로 계산. 토크는 모터 하나 기준."""
+    from ..physics.capability import static_loads
+    from ..physics.design import DIRS, poses
+    from ..physics.sim import CanopySim
     out, V2 = {}, SPEEDS ** 2
     for name, v, exts in (("current", None, (None,)), ("awning", "awning", (0.0, 0.6, 1.2))):
         cfg = robot_config(v)

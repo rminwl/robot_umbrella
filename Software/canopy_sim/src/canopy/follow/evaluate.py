@@ -16,8 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..config import PROJECT_ROOT
-from ..physics.model import robot_config
+from ..config import PROJECT_ROOT, robot_config
 from .metrics import BINS, precision_recall
 from .runner import run
 from .scenarios import NAMES
@@ -81,7 +80,7 @@ def main() -> None:
     ap.add_argument("--speed", type=float, default=0.4)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--out", default=str(PROJECT_ROOT / "outputs" / "follow"))
-    ap.add_argument("--variant", default=None, help="robot.yaml의 설계안 (예: awning). 결과는 outputs/follow_<이름>에")
+    ap.add_argument("--variant", default=None, help="설계안 (예: awning). 결과는 outputs/follow_<이름>에")
     ap.add_argument("--release", type=float, default=None, help="제동기 체결·해제 시간 [s] (어닝형)")
     a = ap.parse_args()
     if a.variant and a.out == ap.get_default("out"):

@@ -4,9 +4,8 @@ import math
 import numpy as np
 import pytest
 
-from canopy.config import load_yaml
+from canopy.config import load_yaml, robot_config
 from canopy.control.baseline import BaselineController, tilt_allow_table
-from canopy.physics.model import robot_config
 from canopy.control.safety import SafetyShield
 from canopy.physics.person import JOINT_NAMES, joints_local
 from canopy.rl.env import OBS_DIM, CanopyEnv, encode_obs

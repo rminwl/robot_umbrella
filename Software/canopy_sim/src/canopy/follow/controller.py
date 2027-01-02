@@ -6,8 +6,8 @@ from collections import deque
 
 import numpy as np
 
-from ..config import load_yaml
-from ..control.brake import BrakeSequencer
+from ..config import load_yaml, robot_config
+from ..awning.brake import BrakeSequencer
 from ..control.safety import SafetyShield
 from ..physics.person import JOINT_NAMES, joints_local
 from .classifier import PersonClassifier
@@ -23,7 +23,7 @@ FOLLOW, LOST, STOP = "FOLLOW", "LOST", "STOP"
 class FollowController:
     def __init__(self, cfg: dict | None = None, robot_cfg: dict | None = None):
         self.cfg = c = cfg or load_yaml("follow.yaml")
-        self.robot = robot_cfg or load_yaml("robot.yaml")
+        self.robot = robot_cfg or robot_config()
         self.dt = c["control_dt_s"]
         self.odom = CommandOdometry(c["odometry"])
         self.cls = PersonClassifier(c)

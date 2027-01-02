@@ -1,33 +1,6 @@
-# 로봇·사람 치수, 무게, 모터, 공기력 설정.
+# 두 설계가 함께 쓰는 설정: 모터 사양, 서보 모델, 공기력, 안전, 시뮬레이션, 사람.
+# 설계별 치수는 config/umbrella/robot.yaml, config/awning/robot.yaml. 합치는 곳: canopy.config.robot_config
 # ★ 별도 표시가 없으면 전부 가정값 (설계 확정 전). 근거와 상태는 docs/assumptions.md 참고.
-
-robot:
-  position_xy: [0.0, 0.0]          # 가정
-  # 2026-12-29 재설계: 넘어짐과 불필요한 동작(제자리 회전·앞뒤 왕복)을 없애는 구조 (근거: docs/hardware_design.md)
-  drive: mecanum                   # 네 바퀴 메카넘: 방향을 돌리지 않고 앞뒤·옆·대각선으로 이동
-  base:   {length: 0.80, width: 0.70, height: 0.20, ground_clearance: 0.05, mass: 30.0}  # [m, kg] 추(ballast) 포함
-  wheels: {radius: 0.075, width: 0.05, mass: 0.3, x_offset: 0.32, friction: 0.5}         # friction: 메카넘 롤러와 바닥 (가정)
-  pole:   {height: 2.05, radius: 0.03, mass: 1.5}                                         # 베이스 위 기둥
-  canopy: {length: 1.20, width: 1.60, thickness: 0.02, mass: 1.5}                         # 앞뒤 1.2 × 좌우 1.6 (누운 사람을 옆에서 덮음)
-  ballast: {mass: 18.0, x: -0.07, z: 0.10}                                                # base.mass 가운데 이만큼을 바닥에. x는 전체 무게중심이 베이스 중앙에 오는 값
-  canopy_tilt_limit_deg: 30.0      # 가정, 2축 기울기 한계
-  gimbal:
-    forward_m: 0.60                # 기둥에서 회전축까지 앞으로 나온 팔. 캐노피 앞 끝이 베이스보다 0.8 m 앞
-    pivot_below_canopy: 0.05       # 가정: 회전축이 판 중심보다 이만큼 아래 [m]
-    order: [pitch, roll]           # 기둥 → pitch(몸체 y축 둘레) → roll(pitch 뒤 x축 둘레) → 캐노피
-    armature: 0.02                 # 가정: 감속기 때문에 커지는 회전 관성 [kg·m²]
-    damping: 0.05                  # 가정 [N·m·s/rad]
-    hard_stop_margin_deg: 5.0      # 가정: 기계적 멈춤은 기울기 한계보다 5° 바깥 (한계 각도에서는 모터가 하중을 받음)
-  tip_angle_deg: 45.0              # 가정: 베이스가 이 각도 이상 기울면 '넘어짐'
-  lift_warn_s: 0.2                 # 가정: 한쪽 바퀴가 이 시간 이상 땅에서 뜨면 '들림' 기록
-
-# 모터. tilt(캐노피 2축)와 wheel(바퀴 4개)에 어떤 모델을 쓸지 고른다.
-# 사용자 결정(2026-12-28): 기울기는 '두 번째 모터', 바퀴는 RDS3235. 두 번째 모터 모델은 아직 미정 → 후보 중 기본값 사용.
-motor_assignment:
-  tilt: RDS51150                   # ★ 미정. 후보: RDS5160, RDS51150 (RDS3235로도 비교 가능)
-  wheel: RDS3235
-  tilt_gear_ratio: 1.0             # 가정: 서보 출력축 직결 (추가 감속 없음)
-  wheel_gear_ratio: 1.0            # 가정: 직결. RDS3235는 270° 서보라 무한 회전 개조가 필요 (확인 안 됨)
 
 motors:
   RDS3235:
@@ -85,55 +58,3 @@ person:
   position_xy: [1.05, 0.0]         # 가정, 로봇 앞에 서 있음
   height: 1.70                     # 가정 [m]
   shoulder_width: 0.45             # 가정
-
-# 이전 베이스 (4바퀴 미끄럼 회전, 캐노피가 로봇 중앙 위). 이미 학습한 PPO 결과(docs/rl.md)와 비교를 재현할 때만 쓴다.
-variants:
-  # 어닝형: 카세트에서 천을 앞으로 펼치는 설계 (docs/design_awning.md). 기본 설계와 비교용. 무게·마찰·장력은 가정 (A75~A85)
-  awning:
-    robot:
-      canopy: {length: 1.20, width: 1.60, forward_m: 0.40, mass: 0.0}   # length = 완전히 펼친 길이. 무게는 아래 awning에
-      gimbal: {forward_m: 0.20, order: [roll, pitch]}                  # 기둥 → roll → 좌우 두 갈래 → pitch 모터 2개
-      awning:
-        start_ext_m: 1.20              # 시작할 때 펼침 (기존 설계와 같은 조건)
-        cassette_kg: 2.0
-        cassette_d_m: 0.12
-        fabric_kg_m2: 0.20
-        fabric_t_m: 0.0003
-        arms_kg: 1.1                   # 접이식 팔 2개
-        arm_link_m: 0.65
-        shoulder_y_m: 0.74
-        bar_kg: 0.35
-        bar_d_m: 0.025
-        neck_kg: 0.2                   # 기둥 위 앞으로 굽은 목
-        neck_z_m: 1.95
-        fork_kg: 1.5                   # 두 갈래 받침 + 추가 모터
-        fork_half_width_m: 0.50
-        fork_d_m: 0.03
-        tension_n: 40.0                # 팔 스프링이 천을 당기는 힘
-        roller_d_m: 0.040
-        roller_eff: 0.8
-        roller_stall_nm: 4.41          # 45 kg·cm (Pololu 37D 131:1 판매 페이지)
-        reel_ms: 0.13                  # 위 모터가 장력 40 N에서 낼 수 있는 속도 (계산)
-        reel_kp: 2000.0
-        min_front_edge_z_m: 2.00       # 앞 끝이 이보다 낮아지지 않게 앞 숙임을 제한
-      brake:                           # 베이스 아래 발판 4개를 작동기 하나가 누름
-        mass_kg: 1.5
-        press_n: 300.0
-        pad_radius_m: 0.30
-        clearance_m: 0.02
-        release_s: 0.5                 # 체결·해제에 걸리는 시간
-        mu_dry: 0.6
-        mu_wet: 0.3
-        engage_after_s: 1.0            # 이만큼 멈춰 있으면 체결
-    motor_assignment: {tilt: RDS51150, tilt_count: {pitch: 2, roll: 1}}
-  old:
-    robot:
-      drive: skid
-      base: {length: 0.60, width: 0.50, height: 0.25, ground_clearance: 0.05, mass: 8.0}
-      wheels: {radius: 0.10, x_offset: 0.20, friction: 0.9}
-      pole: {height: 2.00}
-      canopy: {length: 1.60, width: 1.20}
-      gimbal: {forward_m: 0.0}
-      ballast: null
-    servo_model: {tilt_cmd_rate_deg_s: 60.0}
-    person: {position_xy: [0.70, 0.0]}

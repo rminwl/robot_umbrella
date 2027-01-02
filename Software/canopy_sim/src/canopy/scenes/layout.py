@@ -1,16 +1,16 @@
-"""로봇·사람 배치와 치수 (config/robot.yaml, 모두 가정값). 화면 표시와 물리(MuJoCo)가 같은 값을 쓴다."""
+"""로봇·사람 배치와 치수 (config/robot.yaml + config/umbrella, 모두 가정값). 화면 표시와 물리(MuJoCo)가 같은 값을 쓴다."""
 from __future__ import annotations
 
 from typing import Any
 
-from ..config import load_yaml
-from ..physics.awning import gimbal_order
+from ..config import robot_config
+from ..awning.awning import gimbal_order
 from ..physics.model import geometry
 from ..physics.person import joints_local, segments_from_joints
 
 
 def robot_layout(cfg: dict | None = None) -> dict[str, Any]:
-    c = cfg if cfg is not None else load_yaml("robot.yaml")
+    c = cfg if cfg is not None else robot_config()
     r, p = c["robot"], c["person"]
     g = geometry(c)
     rx, ry = r["position_xy"]

@@ -53,8 +53,8 @@ def test_robot_layout_is_marked_assumed():
     assert r["canopy_pose"] == {"pitch_deg": 0.0, "roll_deg": 0.0, "source": "default"}
     # 화면과 물리가 같은 기하를 쓰는지
     from canopy.physics.model import geometry
-    from canopy.config import load_yaml
-    g = geometry(load_yaml("robot.yaml"))
+    from canopy.config import robot_config
+    g = geometry(robot_config())
     assert rb["phys"]["wheel_y"] == pytest.approx(g.wheel_y) and rb["phys"]["pivot_z_rel"] == pytest.approx(g.pivot_z_rel)
     assert len(r["person"]["segments"]) == 10
 

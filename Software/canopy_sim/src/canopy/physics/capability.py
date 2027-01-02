@@ -15,7 +15,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from ..config import PROJECT_ROOT, load_yaml
+from ..config import PROJECT_ROOT, load_yaml, robot_config
 from ..control.geometry import rain_facing_normal, tilt_for_normal
 from .motors import MotorSpec
 from .sim import CanopySim, WeatherInput
@@ -68,7 +68,7 @@ def pose_for(case: str, wind: np.ndarray, fall: float, limit: float) -> tuple[fl
 
 
 def analyze(cp: float | None = None, fall: float = 6.5, speeds=None, dirs_deg=None, cases=("level", "rain_facing")):
-    cfg = copy.deepcopy(load_yaml("robot.yaml"))
+    cfg = copy.deepcopy(robot_config())
     if cp is not None:
         cfg["aero"]["cp_max_frac"] = cp
     sim = CanopySim(cfg, exposure=False)

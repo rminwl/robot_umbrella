@@ -14,9 +14,8 @@ from typing import Any
 import gymnasium as gym
 import numpy as np
 
-from ..config import load_yaml
+from ..config import load_yaml, robot_config
 from ..control.safety import SafetyShield
-from ..physics.model import robot_config
 from ..physics.sim import CanopySim, WeatherInput
 from ..sensors.model import SensorFrame, SensorModel
 from ..weather.scenario import make_scenario

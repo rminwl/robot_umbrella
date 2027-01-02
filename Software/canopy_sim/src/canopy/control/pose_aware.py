@@ -17,7 +17,7 @@ import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
-from ..physics.awning import front_pitch_limit
+from ..awning.awning import front_pitch_limit
 from ..physics.model import geometry
 from ..physics.person import JOINT_NAMES, SEGMENTS_REF
 from .baseline import BaselineController, _wrap

@@ -11,10 +11,9 @@ from pathlib import Path
 
 import numpy as np
 
-from ..config import PROJECT_ROOT, load_yaml
+from ..config import PROJECT_ROOT, VARIANTS, load_yaml, robot_config
 from ..control.geometry import tilt_for_normal
 from .capability import CANDIDATES, static_loads
-from .model import robot_config
 from .motors import MotorSpec
 from .person import JOINT_NAMES
 from .poses import POSTURES, posture_joints, rotate_z
@@ -80,7 +79,7 @@ def main(argv=None):
     ap.add_argument("--out", default=str(PROJECT_ROOT / "outputs" / "design"))
     a = ap.parse_args(argv)
     res = {}
-    for v in (None, *load_yaml("robot.yaml")["variants"]):
+    for v in (None, *VARIANTS):
         cfg = robot_config(v)
         res[v or "current"] = analyze(cfg)
         if cfg["robot"]["drive"] == "mecanum":                       # 자세 대응 제어기는 메카넘 전용

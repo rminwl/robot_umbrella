@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from canopy.config import load_yaml
+from canopy.config import robot_config
 from canopy.control.geometry import normal_from_tilt, rain_facing_normal, tilt_for_normal
 from canopy.control.simple import level, manual, rain_facing
 from canopy.physics import aero
@@ -19,7 +19,7 @@ RHO = 1.225
 
 @pytest.fixture(scope="module")
 def cfg():
-    return load_yaml("robot.yaml")
+    return robot_config()
 
 
 @pytest.fixture()

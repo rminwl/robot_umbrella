@@ -1,4 +1,4 @@
-"""어닝형(variants.awning)의 펼침 관절과 제동기. CanopySim이 robot.awning 설정이 있을 때만 쓴다.
+"""어닝형(config/awning/robot.yaml)의 펼침 관절과 제동기. CanopySim이 robot.awning 설정이 있을 때만 쓴다.
 
 구조: 기둥 → 앞으로 굽은 목 → roll 모터 → 좌우 두 갈래 → pitch 모터 2개 → 카세트·천·팔·앞 바.
 천은 평평한 판 하나('canopy' geom)이고 길이가 펼침에 따라 바뀐다. 천과 팔의 무게는 펼침의 절반 위치에서 움직인다.
